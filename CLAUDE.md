@@ -57,9 +57,19 @@ and the arrows say how fast energy moves and which way. Do not re-introduce an a
 ### Everything else is stripped
 
 No flow captions, no "always cold, always taking", no warming/cooling chip, no face on
-the sun. Four names, two numbers, four arrows. Each thing removed was a thing that
+the sun, **and no degree readings**. Four names and some arrows. Each thing removed
 repeated what the picture already said; if a change wants to add a caption, the honest
 question is why the drawing is not carrying it.
+
+**The numbers went last and were the hardest to give up.** The fill level already says
+how warm a container is, and a degree reading beside it turns a comparison into an
+arithmetic question — people start subtracting the two instead of seeing which is
+fuller. The degrees are arbitrary units; there was never anything to look up. The
+measured values live in `runAtmosphereTests()`, where they belong.
+
+**The state lives on its own control.** The button reads `DAYTIME` / `NIGHTTIME`, so
+the state and the switch that changes it are the same object and the stage stays free
+of text.
 
 **The fill is flat.** A sloshing surface said *liquid*, and the one thing a container
 here is not holding is a liquid — it is holding energy, which has no top to ripple.
@@ -70,11 +80,11 @@ was, so nothing else on the stage moves.
 
 ## The arrows
 
-Every transfer is an arrow, and **every arrow is always drawn** — the set of paths
-energy *can* take is part of what the diagram teaches, and an arrow that vanishes at
-zero takes the lesson with it. A path carrying nothing is a hollow dashed outline. At
-100% atmosphere that is exactly the point: `ground → space` is still there, visibly
-shut.
+Every transfer is an arrow, and **an arrow carrying nothing is not drawn at all**. An
+earlier build drew idle routes as hollow dashed outlines, on the theory that the set
+of available paths is itself worth teaching. In practice the ghost read as a fifth
+thing happening — faint, dotted, but present — and at night an empty sky makes the
+point better than a dotted line to a sun that is not there.
 
 **Width is the rate, and only width.** One linear mapping shared by all four, or two
 arrows of equal width would mean different things. `ARROW_PER_UNIT` is tuned down from
@@ -105,16 +115,28 @@ the units cancel the same way everywhere.
   backwards at night, and `air → ground` on the label is the single most valuable
   thing on the screen.
 - **Air → Space** — the exhaust, running day and night, which is why nothing runs away.
-- **Ground → Space** — direct, for bare rock. **This is the pipe the atmosphere
-  closes**, and closing it is the whole of the warming effect here.
+- **Ground → Space** — direct, and **only at None**. Any atmosphere at all closes it
+  completely; it does not narrow.
 
-### Air → Space is scaled by thickness, and it has to be
+### The direct pipe is all-or-nothing, and the exhaust carries the gradient
 
-Half as much air is half as much stuff to radiate from. Without that scaling the pipe
-snapped open the instant any air existed, and a 25% atmosphere came out **colder than
-bare rock** — 41.5° against 50°. A dip in the middle of the slider tells the learner
-the exact opposite of the truth. With the scaling, every notch of atmosphere is warmer
-than the one below it.
+Blocking used to be gradual — the ground kept radiating directly in proportion to how
+little air there was. That is the softer and arguably truer model, and it was dropped
+because a route that is half open is a route the diagram has to keep drawing at half
+width. **"The air intercepts it" is worth being able to watch happen in one step**, so
+the arrow is there at None and gone at Thin, and that single comparison is what the
+notches exist to make.
+
+Closing it that way removed what used to create the warming gradient, so something
+else has to: the exhaust **slows as the blanket thickens**.
+
+    airSpaceK() = K_AIR_SPACE − K_AIR_SPACE_SLOPE × thickness
+
+A thicker atmosphere is a longer way out. Set the slope to 0 in the dev panel and all
+three atmospheres settle at the same temperature, differing only in how long they take
+— which is a useful thing to show a class, and not the default.
+
+Keep `K_AIR_SPACE` below `K_GROUND_SPACE`, or an atmosphere will *cool* the planet.
 
 ### The ground is warmer than the air in daylight, and that is correct
 
@@ -123,15 +145,31 @@ energy is flowing *through* the ground into the air, and a pipe only carries a f
 when its two ends differ. The levels meet exactly at night, when there is nothing
 left to carry. Do not raise the rate to hide the gap.
 
-## Moving the slider must not create or destroy energy
+## Four notches, and changing one jumps straight to its answer
 
-Shrinking the atmosphere has to put the air's energy *somewhere*. `setThickness`
-rescales the air to hold the same **temperature** across the change and hands the
-difference to the ground; shrink the air to nothing and the ground inherits all of it.
+The slider's value is a notch index — **None, Thin, Medium, Thick** — not a
+percentage. A continuous slider invited reading the number as the quantity that
+matters; it isn't, and four named atmospheres are four cases to compare.
 
-This is the one place the sim does bookkeeping rather than physics, and it is there so
-that moving the slider asks a question about the future — *how will this planet
-behave?* — instead of being a free injection of heat.
+Changing the notch **jumps to that atmosphere's resting state** rather than letting it
+settle. The question a notch asks is *what kind of planet is this?*, and several
+minutes of transient on the way to the answer buries it — worse, the transient right
+after a change looks like a result and is not one.
+
+`steadyState()` solves it instead of simulating it. At rest everything the Sun
+delivers is leaving again, so each exit carries exactly `SUN_POWER`:
+
+    bare:  SUN = K_GROUND_SPACE × tGround
+    air:   SUN = airSpaceK()    × tAir               (the only way out)
+           SUN = kGA × (tGround − tAir)              (all of it passes through)
+
+Solved and simulated agree to two decimals, and 20 s of stepping after a jump moves
+nothing — which is also a standing check that the algebra still matches the model.
+
+**At night there is no resting state above zero**, so a notch change there keeps both
+temperatures and only resizes the container, holding the air's *temperature* across
+the change rather than its energy. Jumping to the real night steady state would crash
+the planet to zero — correct, and useless to look at.
 
 ## The colour ramp keeps blue dominant until the midpoint
 
@@ -156,8 +194,9 @@ A container is one temperature; its gradient must not imply two.
 
 Per the house rule: batch diagnostics are on `window`, not in the UI.
 
-- `runAtmosphereTests()` — the table the whole thing exists for. Day temperature and
-  night half-life at 0 / 25 / 50 / 75 / 100% atmosphere. Measured by fast-forwarding
+- `runAtmosphereTests()` — the table the whole thing exists for, and now the only
+  place the degrees appear. Day temperature and night half-life at each of the four
+  notches. Measured by fast-forwarding
   the real model, so if the algebra and the sim ever disagree, this is the one telling
   the truth. Prints the current constants beside the results.
 - `runEnergyAudit(seconds)` — the sun is the only source and space the only sink, so
@@ -168,11 +207,13 @@ Per the house rule: batch diagnostics are on `window`, not in the UI.
 
 | atmosphere | day ground | day air | night half-life |
 | --- | --- | --- | --- |
-| 0% | 35° | — | 3.9 s |
-| 25% | 40° | 38° | 6.3 s |
-| 50% | 48° | 44° | 9.6 s |
-| 75% | 60° | 54° | 14.1 s |
-| 100% | 81° | 70° | 21.8 s |
+| None | 35° | — | 3.9 s |
+| Thin | 62° | 49° | 9.7 s |
+| Medium | 69° | 59° | 14.6 s |
+| Thick | 82° | 72° | 22.4 s |
+
+The None → Thin step is the biggest, and that is the direct pipe closing rather than
+a tuning artefact. The three atmospheres then spread more gently.
 
 **The night half-life is the headline**, not the day temperature. A bare planet loses
 half its warmth in under four seconds; a blanketed one takes twenty-two. That ratio is

@@ -147,8 +147,8 @@
     <div class="sliderBlock">
       <label for="thick">How much atmosphere</label>
       <div class="sliderRow">
-        <input id="thick" type="range" min="0" max="100" step="1" value="60">
-        <span id="thickLcd" class="lcd">60%</span>
+        <input id="thick" type="range" min="0" max="3" step="1" value="2">
+        <span id="thickLcd" class="lcd" style="min-width:78px;">Medium</span>
       </div>
     </div>
     <div class="spacer"></div>
@@ -218,23 +218,29 @@ let K_GROUND_AIR = 60;   // GROUND <-> AIR. The only two-way pipe, and the only
                          // ends differ. The levels meet exactly at night, when
                          // there is nothing left to carry.
 
-let K_AIR_SPACE  = 8.9;  // AIR -> SPACE. The planet's actual exhaust. "The air
-                         // always transfers a bit of energy to space" -- always,
+let K_AIR_SPACE  = 14.6; // AIR -> SPACE, the planet's actual exhaust, running
                          // day and night, which is why nothing runs away.
-                         // SCALED BY THICKNESS, because half as much air is half
-                         // as much stuff to radiate from. Without that scaling
-                         // the pipe snapped open the instant any air existed,
-                         // and a 25% atmosphere came out COLDER than bare rock
-                         // (41.5 against 50) -- a dip in the middle of the
-                         // slider that tells the learner the opposite of the
-                         // truth. With it, every notch of atmosphere is warmer
-                         // than the one below it.
+                         // This is its value for the THINNEST air; see the
+                         // slope below.
 
-let K_GROUND_SPACE = 17.9; // GROUND -> SPACE *directly*, for the bare-rock case.
-                         // This is the pipe the atmosphere closes (see below),
-                         // and it is wide: bare rock dumps heat fast. Twice the
-                         // air pipe, so a bare planet settles at half the
-                         // temperature of a blanketed one.
+let K_AIR_SPACE_SLOPE = 5.9;
+                         // ... and the exhaust SLOWS as the blanket thickens:
+                         //     rate = K_AIR_SPACE - SLOPE * thickness
+                         // A thicker atmosphere is a longer way out. This is
+                         // what makes each notch warmer than the one below it,
+                         // and it has to, because the direct pipe below is now
+                         // all-or-nothing and no longer provides the gradient.
+
+let K_GROUND_SPACE = 17.9; // GROUND -> SPACE *directly*, and ONLY on a bare
+                         // planet. Any atmosphere at all closes this path
+                         // completely -- it does not narrow it.
+                         //
+                         // That is a stronger claim than the old gradual
+                         // blocking, and it is made on purpose: a route that is
+                         // half-open is a route the diagram has to keep drawing
+                         // at half width, and "the air intercepts it" is the
+                         // thing worth being able to see happen in one step.
+                         // Wider than the air's exhaust, so bare rock runs cold.
 
 /* ---------------------------------------------------------------------------
    THE BUCKETS.
@@ -248,12 +254,11 @@ let C_AIR_FULL = 200;    // the air's capacity AT FULL THICKNESS. The slider
                          // with radiation, is where the stability comes from.
                          // Twice the bucket is twice as long to fill or empty.
 
-/* HOW THE ATMOSPHERE BLOCKS THE DIRECT PIPE. At thickness 0 the ground radiates
-   to space at the full K_GROUND_SPACE and the air does not exist. At thickness
-   1 that direct path is shut and every joule has to go the long way, through
-   the air. GROUND_LEAK is how much still escapes directly at full thickness --
-   kept at 0 so the two extremes are cleanly different; a dev slider moves it. */
-let GROUND_LEAK = 0.0;
+/* The exhaust rate at the current thickness. Floored so a dev slider dragged
+   to an extreme cannot make the planet's only exit close entirely. */
+function airSpaceK() {
+  return Math.max(0.6, K_AIR_SPACE - K_AIR_SPACE_SLOPE * thick);
+}
 
 /* The exchange pipe scales with thickness too: no air, no contact. But it
    saturates early (a thin shell still touches the whole ground), so a wisp of
@@ -314,14 +319,14 @@ function step(dt) {
     // settle level: the pipe shuts itself off the moment the heights match.
     const ga = kGA * (tG - tA);
 
-    // GROUND -> SPACE, direct, open only to the degree the air is absent.
-    const openness = (1 - thick) + GROUND_LEAK * thick;
-    const gs = K_GROUND_SPACE * openness * tG;
+    // GROUND -> SPACE, direct, and ONLY on a bare planet. The two exits are
+    // exclusive: either the ground radiates straight out, or there is air and
+    // every joule goes the long way.
+    const bare = thick <= 0;
+    const gs = bare ? K_GROUND_SPACE * tG : 0;
 
-    // AIR -> SPACE, always, and proportional to how warm the air is. With no
-    // atmosphere there is no air to radiate, so this is zero and the ground's
-    // direct pipe is carrying everything.
-    const as = thick <= 0 ? 0 : K_AIR_SPACE * thick * tA;
+    // AIR -> SPACE, always, and proportional to how warm the air is.
+    const as = bare ? 0 : airSpaceK() * tA;
 
     groundE += (sun - ga - gs) * h;
     airE    += (ga - as) * h;
@@ -342,25 +347,56 @@ function step(dt) {
   flowAirSpace    = fAS / n;
 }
 
-/* When the atmosphere shrinks, the air it held has to go somewhere. Dropping
-   the slider should not quietly destroy energy (nor create it when you raise
-   the slider), so the air's energy is rescaled to keep its TEMPERATURE the
-   same across the change and the difference is handed to the ground. Shrink
-   the air to nothing and the ground inherits all of it.
+/* THE FOUR NOTCHES. A continuous slider invited reading the percentage as the
+   quantity that matters; it is not, and four named atmospheres are four cases
+   to compare rather than a number to tune. */
+const THICKNESS_NOTCHES = [
+  { name: 'None',   value: 0    },
+  { name: 'Thin',   value: 1 / 3 },
+  { name: 'Medium', value: 2 / 3 },
+  { name: 'Thick',  value: 1    }
+];
 
-   This is the one place the sim is doing bookkeeping rather than physics, and
-   it is there so that moving the slider is a question about the future -- how
-   will this planet behave? -- and not a free injection of heat. */
+/* Where this atmosphere ENDS UP, solved rather than simulated.
+
+   At rest every joule the Sun delivers is leaving again, so the exits are
+   carrying exactly SUN_POWER and each temperature follows from its own exit:
+
+       bare:   SUN = K_GROUND_SPACE * tGround
+       air:    SUN = airSpaceK()    * tAir          (the only way out)
+               SUN = kGA * (tGround - tAir)         (all of it passes through)
+
+   The second pair is why the ground sits a little above the air in daylight:
+   the exchange pipe can only carry the whole budget if its two ends differ by
+   exactly that much. Returns null at night, which has no steady state above
+   zero. */
+function steadyState() {
+  if (!sunOn) return null;
+  if (thick <= 0) return { g: (SUN_POWER / K_GROUND_SPACE) * C_GROUND, a: 0 };
+  const tA = SUN_POWER / airSpaceK();
+  const kGA = K_GROUND_AIR * airContact(thick);
+  const tG = tA + SUN_POWER / kGA;
+  return { g: tG * C_GROUND, a: tA * capAir() };
+}
+
+/* Changing the atmosphere JUMPS to that atmosphere's resting state instead of
+   letting it settle. The question the notches ask is "what kind of planet is
+   this?", and watching two minutes of transient on the way to the answer buries
+   it -- worse, the transient after a change looks like a result and is not one.
+
+   At night there is no resting state above zero, so the temperatures are kept
+   as they are and only the container is resized, holding the air's TEMPERATURE
+   across the change rather than its energy. Otherwise switching the atmosphere
+   in the dark would crash the whole planet to zero, which is a real steady
+   state and a useless thing to show. */
 function setThickness(next) {
-  const prevCap = thick > 0 ? capAir() : 0;
-  const tA = thick > 0 ? tempAir() : 0;
+  const tAprev = thick > 0 ? tempAir() : 0;
   thick = next;
-  const newCap = thick > 0 ? capAir() : 0;
-  const keep = tA * newCap;             // energy needed to hold the same temp
-  const freed = (prevCap > 0 ? airE : 0) - keep;
-  airE = thick > 0 ? keep : 0;
-  groundE += freed;                      // may be negative when growing the air
-  if (groundE < 0) groundE = 0;
+
+  const eq = steadyState();
+  if (eq) { groundE = eq.g; airE = eq.a; return; }
+
+  airE = thick > 0 ? tAprev * capAir() : 0;
 }
 
 /* ===========================================================================
@@ -390,10 +426,13 @@ const W = cv.width, H = cv.height;
 const SCENE = {
   left:        430,
   right:      1480,
-  airBotMax:   700,     // the air rests here and grows UPWARD with the slider
-  airTopMin:   250,     // ... reaching here at 100%
-  groundTop:   790,
-  groundBot:  1040,
+  airBotMax:   655,     // the air rests here and grows UPWARD with the slider
+  airTopMin:   240,     // ... reaching here at Thick
+  groundTop:   855,     // 200px of clear air between the two containers: at
+  groundBot:  1095,     // rest the ground/air arrow carries the WHOLE budget,
+                        // so it is as wide as any arrow on screen, and across
+                        // the old 90px gap a 42px shaft plus a 46px head had
+                        // no shaft left and read as a blob rather than a flow.
   sunX:        195,
   sunY:        205,
   sunR:         92
@@ -563,16 +602,12 @@ function arrow(pts, rate, color) {
     ctx.closePath();
   }
 
-  if (idle) {
-    // present but carrying nothing: the route stays part of the diagram
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([9, 9]);
-    shaft(); ctx.stroke();
-    headPath(); ctx.stroke();
-    ctx.setLineDash([]);
-    return;
-  }
+  /* A route carrying nothing is DRAWN NOTHING. An earlier build drew it as a
+     hollow dashed outline, on the theory that the set of available paths is
+     itself worth teaching. In practice the ghost read as a fifth thing
+     happening -- faint, dotted, but present -- and at night the empty sky made
+     the point better than a dotted line to a sun that was not there. */
+  if (idle) return;
 
   ctx.strokeStyle = color;
   ctx.lineWidth = w;
@@ -626,10 +661,11 @@ function draw() {
      A disc and its rays. No face: a cartoon sun is charming once and then it is
      a character in a diagram that has no characters, and the eye goes to it
      instead of to the arrow leaving it. */
-  /* AT NIGHT THE SUN IS NOT THERE. A dimmed sun still occupies the corner and
-     still looks like a source, so the eye keeps checking it; an empty sky is
-     the actual claim the model is making. The word carries it instead, in the
-     same spot either way, so nothing else on the stage has to move. */
+  /* AT NIGHT THE SUN IS NOT THERE -- no disc, no rays, no word. A dimmed sun
+     still occupies the corner and still looks like a source, so the eye keeps
+     checking it. The button carries DAYTIME / NIGHTTIME, which is also the
+     control that changes it, so the state and its switch are the same object
+     and the stage stays free of text. */
   if (sunOn) {
     ctx.save();
     ctx.translate(SCENE.sunX, SCENE.sunY);
@@ -649,9 +685,6 @@ function draw() {
     ctx.fillStyle = g; ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.restore();
-    label('DAYTIME', SCENE.sunX, SCENE.sunY + SCENE.sunR + 72, 32, '#ffd34d');
-  } else {
-    label('NIGHTTIME', SCENE.sunX, SCENE.sunY, 32, 'rgba(150,163,205,0.8)');
   }
 
   /* ---------- a container ----------
@@ -678,20 +711,18 @@ function draw() {
       ctx.restore();
     }
 
-    /* Name and temperature sit on the container's centre line, which the fill
-       surface crosses at some point in every run. A shadow is cheaper than
-       moving them: anywhere else they would have to dodge the fill, the
-       arrows, or both, as the slider moves. */
-    const cy = y + h / 2;
+    /* NO NUMBER. The fill level already says how warm it is, and a degree
+       reading beside it turns a comparison into an arithmetic question --
+       people start subtracting the two instead of seeing which is fuller.
+       The degrees are arbitrary units anyway; there was never anything to
+       look up. The measured values live in runAtmosphereTests().
+
+       The name sits on the centre line, which the fill surface crosses at some
+       point in every run, so it carries a shadow. */
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.75)';
     ctx.shadowBlur = 14;
-    label(name, x + 34, cy, 30, 'rgba(255,255,255,0.85)', 'left');
-    ctx.font = '800 54px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText(Math.round(t) + '°', x + w - 34, cy);
-    ctx.textAlign = 'left';
+    label(name, x + 34, y + h / 2, 30, 'rgba(255,255,255,0.85)', 'left');
     ctx.restore();
   }
 
@@ -723,13 +754,16 @@ function draw() {
     arrow([[x, aTop - 6], [x, 150]], flowAirSpace, 'rgba(165,180,255,0.95)');
   }
 
-  // GROUND -> SPACE, direct: out of the ground's right face, around the
-  // outside of the atmosphere, and away. The detour IS the point -- this is
-  // the route the air is sitting on, and the elbow shows it being sat on.
-  arrow([[R - 2,  gTop + 90],
-         [R + 210, gTop + 90],
-         [R + 210, 150]],
-        flowGroundSpace, 'rgba(255,150,120,0.95)');
+  // GROUND -> SPACE, direct, and ONLY on a bare planet. Put an atmosphere in
+  // the way and this route does not narrow, it goes: the arrow is there at
+  // None and gone at Thin, which is the single comparison the notches exist
+  // to make.
+  if (!hasAir) {
+    arrow([[R - 2,   gTop + 90],
+           [R + 210, gTop + 90],
+           [R + 210, 150]],
+          flowGroundSpace, 'rgba(255,150,120,0.95)');
+  }
 }
 
 /* ===========================================================================
@@ -759,15 +793,22 @@ const thickLcd= document.getElementById('thickLcd');
 
 sunBtn.addEventListener('click', () => {
   sunOn = !sunOn;
-  sunBtn.textContent = sunOn ? 'SUN IS ON' : 'SUN IS OFF';
+  syncSunBtn();
+});
+function syncSunBtn() {
+  sunBtn.textContent = sunOn ? 'DAYTIME' : 'NIGHTTIME';
   sunBtn.classList.toggle('off', !sunOn);
-});
+}
+syncSunBtn();
 
-thickEl.addEventListener('input', () => {
-  setThickness(+thickEl.value / 100);
-  thickLcd.textContent = Math.round(thick * 100) + '%';
-});
-setThickness(+thickEl.value / 100);
+/* The slider's value IS the notch index, so it can only land on one. */
+function applyNotch() {
+  const n = THICKNESS_NOTCHES[Math.max(0, Math.min(3, +thickEl.value))];
+  setThickness(n.value);
+  thickLcd.textContent = n.name;
+}
+thickEl.addEventListener('input', applyNotch);
+applyNotch();
 
 /* The warming/cooling chip is gone. The arrows already say it -- in is wider
    than out, or it is not -- and a word that repeats the picture is one more
@@ -782,11 +823,11 @@ const DEV_ROWS = [
   { id: 'kGA', name: 'Ground ↔ Air',        min: 0, max: 80,  step: 0.5, get: () => K_GROUND_AIR,   set: v => K_GROUND_AIR = v,
     sub: 'How fast the two buckets level off with each other. Zero disconnects them: the air then just sits there losing whatever it already had.' },
   { id: 'kGS', name: 'Ground → Space',      min: 0, max: 40,  step: 0.5, get: () => K_GROUND_SPACE, set: v => K_GROUND_SPACE = v,
-    sub: 'The bare-rock pipe, open only where there is no atmosphere. This one alone sets the no-atmosphere equilibrium: Sun power divided by this.' },
-  { id: 'kAS', name: 'Air → Space',         min: 0, max: 40,  step: 0.5, get: () => K_AIR_SPACE,    set: v => K_AIR_SPACE = v,
-    sub: 'The exhaust. With a full atmosphere this is the only way out, so it alone sets the warm equilibrium. Smaller than Ground → Space means a warmer planet.' },
-  { id: 'leak', name: 'Direct leak at full air', min: 0, max: 1,  step: 0.01, get: () => GROUND_LEAK,   set: v => GROUND_LEAK = v, pct: true,
-    sub: 'How much of the direct ground pipe stays open even at 100% atmosphere. 0 shuts it completely.' }
+    sub: 'The bare-rock pipe, and it exists at None only — any atmosphere shuts it completely. This one alone sets the None equilibrium: Sun power divided by this.' },
+  { id: 'kAS', name: 'Air → Space (thin)',  min: 0, max: 40,  step: 0.5, get: () => K_AIR_SPACE,    set: v => K_AIR_SPACE = v,
+    sub: 'The exhaust at the thinnest air, and with any atmosphere at all it is the only way out. Keep it below Ground → Space or an atmosphere will cool the planet instead of warming it.' },
+  { id: 'kASs', name: '… slower per thickness', min: 0, max: 14, step: 0.1, get: () => K_AIR_SPACE_SLOPE, set: v => K_AIR_SPACE_SLOPE = v,
+    sub: 'How much the exhaust slows as the blanket thickens. This is the whole of why Thick is warmer than Thin; at 0 all three atmospheres settle at the same temperature and differ only in how long they take.' }
 ];
 
 const DEV_ROWS2 = [
@@ -864,7 +905,8 @@ function settleAt(thickness, opts) {
    day temperature, and -- the actual point -- how long the night takes. */
 window.runAtmosphereTests = function () {
   const rows = [];
-  for (const th of [0, 0.25, 0.5, 0.75, 1]) {
+  for (const notch of THICKNESS_NOTCHES) {
+    const th = notch.value;
     const day = settleAt(th, { sun: true });
     // now take the settled planet and switch the sun off: how long to halve?
     const save = { g: groundE, a: airE, t: thick, s: sunOn };
@@ -877,7 +919,7 @@ window.runAtmosphereTests = function () {
     groundE = save.g; airE = save.a; thick = save.t; sunOn = save.s;
 
     rows.push({
-      'atmosphere': Math.round(th * 100) + '%',
+      'atmosphere': notch.name,
       'day ground °': +day.groundT.toFixed(2),
       'day air °':    +day.airT.toFixed(2),
       'to settle (s)':     day.seconds == null ? '>4000' : +day.seconds.toFixed(1),
