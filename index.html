@@ -137,8 +137,6 @@
 <div id="wrap">
 
   <h1>Atmosphere</h1>
-  <p class="sub">A planet keeps its warmth in two buckets. Watch what happens to each one when you
-     change how big the air bucket is — then switch the Sun off and watch the night.</p>
 
   <div id="stageBox"><canvas id="stage" width="1900" height="1120"></canvas></div>
 
@@ -154,11 +152,6 @@
       </div>
     </div>
     <div class="spacer"></div>
-    <div class="divider"></div>
-    <div class="sliderBlock" style="min-width:150px;">
-      <label>Readout</label>
-      <div class="sliderRow"><span id="stateLcd" class="lcd" style="min-width:0;">warming</span></div>
-    </div>
   </div>
 
   <div id="dev">
@@ -381,30 +374,33 @@ const W = cv.width, H = cv.height;
 /* The stage is authored at 1900x1120 and scaled by CSS, so every number below
    is in those units and the layout never has to care about the window. */
 
-/* THE TWO BUCKETS STAND SIDE BY SIDE ON ONE BASELINE, and that is the whole
-   reason the picture works. Stacked (air above ground, the way the sky really
-   is) they would have had different pixel heights, so the same temperature
-   would have drawn at two different heights and "they level off" would have
-   been invisible. Side by side, one baseline, one height-per-degree:
+/* THE SCHEMATIC IS A PLANET, NOT A CHART. Ground below, air above it, space
+   above that -- the arrangement anyone already has in their head.
 
-       every bucket's surface is at the same height IF AND ONLY IF the two
-       are at the same temperature.
+   There is NO Y AXIS. An earlier build stood the two containers side by side
+   on a shared degree scale, so that equal temperatures drew at equal heights
+   and "they level off" was visible as one unbroken line. That reading is given
+   up here on purpose. Height on this screen means nothing measurable: it is
+   just where a thing sits in the sky.
 
-   The cost is that the drawing is no longer a cross-section of a planet. That
-   is a trade worth making -- this is a dashboard, not a diagram. */
+   What each container still says, honestly:
+       its SIZE        -- how much it can hold (the air grows with the slider)
+       its FILL LEVEL  -- how warm it is
+   and the arrows between them say how fast energy is moving and which way. */
 const SCENE = {
-  baseY:    990,        // both buckets stand here
-  topY:     330,        // ... and this height is T_SCALE degrees
-  pxPerCap: 2.6,        // a bucket's WIDTH is its capacity, at this scale
-  groundX:  540,        // the ground bucket never moves. It is the landmark.
-  gapX:     110,        // the gap the connecting pipe crosses
-  sunX:     195,
-  sunY:     205,
-  sunR:      92
+  left:        430,
+  right:      1480,
+  airBotMax:   700,     // the air rests here and grows UPWARD with the slider
+  airTopMin:   250,     // ... reaching here at 100%
+  groundTop:   790,
+  groundBot:  1040,
+  sunX:        195,
+  sunY:        205,
+  sunR:         92
 };
 
-/* The top of a bucket is this many degrees. The hottest the model reaches is
-   81 (full atmosphere, sun on), so nothing overflows. */
+/* Full fill. The hottest the model reaches is 81 (full atmosphere, sun on), so
+   a container never overflows. This is a drawing constant now, not an axis. */
 const T_SCALE = 90;
 
 /* Cold blue -> hot red, down an explicit list of stops.
@@ -414,12 +410,18 @@ const T_SCALE = 90;
    planet came out the colour of a lawn. The way out is to pick the midpoints by
    hand and go through a PALE warm cream, which is what a real thermal scale
    does and what nothing mistakes for a temperature it isn't. */
+/* THE COLD LEG GOES THROUGH PERIWINKLE, NOT CYAN. Cyan -> cream crosses the
+   green zone a second time by the back door: both ends have green high and
+   blue falling, so the midpoint lands on pale sage and a 35-degree planet was
+   the colour of a mint. Keeping BLUE the dominant channel all the way to the
+   midpoint is what rules green out -- green can only win where blue has
+   already dropped and red has not yet risen, and here that never happens. */
 const T_STOPS = [
-  [0.00,  47, 127, 245],   // deep blue   -- frozen
-  [0.25,  88, 200, 240],   // cyan        -- cold
-  [0.50, 255, 233, 168],   // pale cream  -- mild
-  [0.75, 255, 163,  61],   // orange      -- warm
-  [1.00, 255,  63,  46]    // red         -- hot
+  [0.00,  55, 125, 250],   // deep blue    -- frozen
+  [0.25, 135, 170, 255],   // periwinkle   -- cold
+  [0.50, 250, 235, 205],   // warm white   -- mild
+  [0.75, 255, 160,  60],   // orange       -- warm
+  [1.00, 255,  62,  45]    // red          -- hot
 ];
 
 function tempColor(t, alpha) {
@@ -434,10 +436,9 @@ function tempColor(t, alpha) {
   return 'rgba(' + r + ',' + g + ',' + bl + ',' + (alpha == null ? 1 : alpha) + ')';
 }
 
-function groundW() { return C_GROUND * SCENE.pxPerCap; }
-function airW()    { return thick <= 0 ? 0 : capAir() * SCENE.pxPerCap; }
-function airX()    { return SCENE.groundX + groundW() + SCENE.gapX; }
-function fillY(t)  { return SCENE.baseY - (SCENE.baseY - SCENE.topY) * Math.max(0, Math.min(1, t / T_SCALE)); }
+function fillFrac(t) { return Math.max(0, Math.min(1, t / T_SCALE)); }
+function airH()      { return (SCENE.airBotMax - SCENE.airTopMin) * thick; }
+function airTop()    { return SCENE.airBotMax - airH(); }
 
 function roundRect(x, y, w, h, r) {
   const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
@@ -456,43 +457,140 @@ const STARS = [];
   let s = 12345;
   const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 140; i++) {
-    STARS.push({ x: rnd() * W, y: rnd() * (SCENE.topY - 30), r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
+    STARS.push({ x: rnd() * W, y: rnd() * (SCENE.airTopMin - 30), r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
   }
 })();
 
-/* --- the flowing dots. Each pipe owns a list of phases 0..1 that advance at a
-   speed set by that pipe's actual flow, which is what makes the dashboard read
-   as a dashboard: the picture's pace IS the number. --- */
-function flowDots(path, rate, color, tNow, size) {
-  const speed = Math.min(1.4, Math.abs(rate) / 420);    // laps per second
-  if (speed < 0.004) return;
-  const n = 7;
-  const dir = rate < 0 ? -1 : 1;
-  for (let i = 0; i < n; i++) {
-    let u = ((tNow * speed) + i / n) % 1;
-    if (dir < 0) u = 1 - u;
-    const p = path(u);
-    const fade = Math.sin(Math.PI * ((tNow * speed * dir + i / n) % 1 + 1) % 1);
+/* ===========================================================================
+   ARROWS
+
+   Every transfer is an arrow and every arrow is always on screen, because the
+   set of paths energy CAN take is part of what the diagram teaches -- an arrow
+   that vanishes when its rate hits zero takes the lesson with it. A path
+   carrying nothing is drawn as a hollow outline: still there, visibly idle.
+
+   THICKNESS IS THE RATE. That is the only quantity the shape encodes, so the
+   mapping is linear and shared by all four arrows -- otherwise two arrows of
+   equal width would mean different things and the picture would be lying.
+   ========================================================================= */
+
+const ARROW_MIN = 7;      // a hollow, idle path
+const ARROW_MAX = 44;     // the Sun at full power, the largest rate here
+const ARROW_PER_UNIT = 0.056;   // px of width per unit of energy/second
+                                // Tuned so the Sun does not bully the other
+                                // three. At 0.082 the incoming arrow was 58px
+                                // against 28px for the two leaving, and a
+                                // viewer read "the Sun wins" from a planet that
+                                // was in exact balance.
+
+function arrowWidth(rate) {
+  return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
+}
+
+/* FLOWCHART ELBOWS. An arrow has to START ON THE THING THAT SENDS THE ENERGY --
+   a straight shaft could not leave the ground, get around the atmosphere and
+   reach space, so it floated off to one side unattached and the diagram stopped
+   saying where the energy came from.
+
+   So the arrows turn corners, but they turn them the way a flowchart does:
+   straight runs, right angles, a small fillet on each corner. A freehand curve
+   sweeps through space the diagram has not reserved and reads as a trajectory
+   -- as if the energy travelled along that arc. A right angle reads as what it
+   is: a connection between two boxes, routed around what is in the way. */
+
+const ELBOW_R = 26;       // corner fillet
+
+/* THE HEAD IS A FIXED SIZE, THE SHAFT IS NOT. Width alone carries the rate, so
+   the head must not also grow with it -- scaling both made a strong flow read
+   as roughly twice the quantity it was, because area goes up as the square of
+   a length and the eye reads area. A constant head is just punctuation: it
+   says which way, not how much.
+
+   It only gives way at the bottom of the range, where a full-size head on a
+   hairline shaft looks like a pin and stops reading as an arrow at all. Below
+   HEAD_KNEE it shrinks with the shaft, down to half size at the idle width. */
+const HEAD_LEN  = 46;     // along the arrow
+const HEAD_HALF = 34;     // across it
+const HEAD_KNEE = 18;     // shaft width above which the head is full size
+
+function headScale(w) {
+  const k = (w - ARROW_MIN) / (HEAD_KNEE - ARROW_MIN);
+  return 0.5 + 0.5 * Math.max(0, Math.min(1, k));
+}
+
+function arrowWidth(rate) {
+  return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
+}
+
+/* One arrow along a list of waypoints. A NEGATIVE rate reverses the list, which
+   is how the ground/air arrow turns over at night with no special case at the
+   call site. */
+function arrow(pts, rate, color) {
+  const idle = Math.abs(rate) < 1.5;
+  const p = rate < 0 ? pts.slice().reverse() : pts;
+  const n = p.length;
+  if (n < 2) return;
+
+  const w = arrowWidth(idle ? 0 : rate);
+
+  // the final run decides where the head goes and which way it points
+  let dx = p[n - 1][0] - p[n - 2][0], dy = p[n - 1][1] - p[n - 2][1];
+  const runLen = Math.hypot(dx, dy);
+  if (runLen < 8) return;
+  dx /= runLen; dy /= runLen;
+  const hs   = headScale(w);
+  const head = Math.min(runLen * 0.85, HEAD_LEN * hs);
+  const tipX = p[n - 1][0],        tipY = p[n - 1][1];
+  const baseX = tipX - dx * head,  baseY = tipY - dy * head;
+  // never narrower than the shaft it caps, or the arrow grows a collar
+  const hw = Math.max(HEAD_HALF * hs, w * 0.5 + 12);
+  const nx = -dy, ny = dx;
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap  = 'butt';
+
+  function shaft() {
     ctx.beginPath();
-    ctx.arc(p.x, p.y, size * (0.6 + 0.4 * Math.abs(fade)), 0, 6.2832);
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.35 + 0.65 * Math.abs(fade);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n - 1; i++) ctx.arcTo(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], ELBOW_R);
+    ctx.lineTo(baseX, baseY);
   }
-}
+  function headPath() {
+    ctx.beginPath();
+    ctx.moveTo(baseX + nx * hw, baseY + ny * hw);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(baseX - nx * hw, baseY - ny * hw);
+    ctx.closePath();
+  }
 
-function linePath(x1, y1, x2, y2) {
-  return u => ({ x: x1 + (x2 - x1) * u, y: y1 + (y2 - y1) * u });
-}
+  if (idle) {
+    // present but carrying nothing: the route stays part of the diagram
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([9, 9]);
+    shaft(); ctx.stroke();
+    headPath(); ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
 
-function pipeTrack(x1, y1, x2, y2, w, color) {
-  ctx.beginPath();
-  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-  ctx.lineWidth = w;
-  ctx.lineCap = 'round';
   ctx.strokeStyle = color;
-  ctx.stroke();
+  ctx.lineWidth = w;
+  shaft(); ctx.stroke();
+  ctx.fillStyle = color;
+  headPath(); ctx.fill();
+
+  /* Dashes sliding along the shaft, at a speed set by the same rate the width
+     already shows. No new information -- it makes the number read as motion
+     rather than as a shape. */
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = Math.max(2, w * 0.3);
+  ctx.setLineDash([16, 30]);
+  ctx.lineDashOffset = -tNow * Math.min(220, 40 + Math.abs(rate) * 0.3);
+  shaft(); ctx.stroke();
+  ctx.restore();
+  ctx.setLineDash([]);
 }
 
 function label(text, x, y, size, color, align) {
@@ -510,9 +608,10 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
 
   const tG = tempGround(), tA = tempAir();
-  const gx = SCENE.groundX, gw = groundW();
-  const ax = airX(),        aw = airW();
-  const bTop = SCENE.topY,  bBot = SCENE.baseY;
+  const L = SCENE.left, R = SCENE.right, wBox = R - L;
+  const aTop = airTop(), aH = airH();
+  const gTop = SCENE.groundTop, gBot = SCENE.groundBot;
+  const hasAir = thick > 0.002;
 
   /* ---------- SPACE ---------- */
   for (const st of STARS) {
@@ -521,174 +620,116 @@ function draw() {
     ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  label('SPACE', W / 2 + 180, 58, 34, 'rgba(180,192,230,0.78)');
-  label('always cold, always taking', W / 2 + 180, 96, 20, 'rgba(140,152,195,0.6)');
+  label('SPACE', 700, 72, 34, 'rgba(180,192,230,0.75)');
 
-  /* ---------- SUN ---------- */
-  ctx.save();
-  ctx.translate(SCENE.sunX, SCENE.sunY);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 6.2832 + tNow * 0.22;
-    const r0 = SCENE.sunR + 18, r1 = SCENE.sunR + 46 + (sunOn ? 10 * Math.sin(tNow * 2 + i) : 0);
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.strokeStyle = sunOn ? 'rgba(255,211,77,0.85)' : 'rgba(120,130,170,0.4)';
-    ctx.stroke();
-  }
-  const g = ctx.createRadialGradient(0, 0, 10, 0, 0, SCENE.sunR);
-  if (sunOn) { g.addColorStop(0, '#fff6c9'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ffa71f'); }
-  else       { g.addColorStop(0, '#3a4166'); g.addColorStop(1, '#262c49'); }
-  ctx.beginPath(); ctx.arc(0, 0, SCENE.sunR, 0, 6.2832);
-  ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 3; ctx.stroke();
-  // a face, because this is a cartoon
-  ctx.fillStyle = sunOn ? 'rgba(90,55,0,0.85)' : 'rgba(150,158,195,0.45)';
-  ctx.beginPath(); ctx.arc(-26, -12, 8, 0, 6.2832); ctx.fill();
-  ctx.beginPath(); ctx.arc( 26, -12, 8, 0, 6.2832); ctx.fill();
-  ctx.beginPath();
-  if (sunOn) ctx.arc(0, 6, 30, 0.25, Math.PI - 0.25);
-  else       ctx.arc(0, 40, 26, Math.PI + 0.35, -0.35);
-  ctx.lineWidth = 7; ctx.lineCap = 'round';
-  ctx.strokeStyle = sunOn ? 'rgba(90,55,0,0.85)' : 'rgba(150,158,195,0.45)';
-  ctx.stroke();
-  ctx.restore();
-  label(sunOn ? 'SUN' : 'SUN (OFF)', SCENE.sunX, SCENE.sunY + SCENE.sunR + 74, 30,
-        sunOn ? '#ffd34d' : '#6e779e');
-
-  /* ---------- the degree axis ----------
-     One scale for both buckets, drawn once on the left, so the claim that the
-     two surfaces are comparable is something the picture backs up rather than
-     something the caption asserts. */
-  for (let d = 0; d <= T_SCALE; d += 30) {
-    const y = fillY(d);
-    ctx.beginPath();
-    ctx.moveTo(gx - 130, y); ctx.lineTo(W - 120, y);
-    ctx.setLineDash([3, 16]);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-    label(d + '°', gx - 156, y, 22, 'rgba(150,162,200,0.75)', 'right');
+  /* ---------- SUN ----------
+     A disc and its rays. No face: a cartoon sun is charming once and then it is
+     a character in a diagram that has no characters, and the eye goes to it
+     instead of to the arrow leaving it. */
+  /* AT NIGHT THE SUN IS NOT THERE. A dimmed sun still occupies the corner and
+     still looks like a source, so the eye keeps checking it; an empty sky is
+     the actual claim the model is making. The word carries it instead, in the
+     same spot either way, so nothing else on the stage has to move. */
+  if (sunOn) {
+    ctx.save();
+    ctx.translate(SCENE.sunX, SCENE.sunY);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.2832 + tNow * 0.18;
+      const r0 = SCENE.sunR + 18, r1 = SCENE.sunR + 44;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,211,77,0.85)';
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, SCENE.sunR);
+    g.addColorStop(0, '#fff6c9'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ffa71f');
+    ctx.beginPath(); ctx.arc(0, 0, SCENE.sunR, 0, 6.2832);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+    label('DAYTIME', SCENE.sunX, SCENE.sunY + SCENE.sunR + 72, 32, '#ffd34d');
+  } else {
+    label('NIGHTTIME', SCENE.sunX, SCENE.sunY, 32, 'rgba(150,163,205,0.8)');
   }
 
-  /* ---------- a bucket ----------
-     width = capacity, fill height = temperature, so the shaded area IS the
-     energy. Everything the model knows is in those two measurements. */
-  function bucket(x, w, t, shellCol, name) {
-    if (w < 2) return;
-    roundRect(x, bTop, w, bBot - bTop, 26);
-    ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fill();
+  /* ---------- a container ----------
+     Size is how much it holds; fill level is how warm it is. The fill is FLAT.
+     A sloshing surface said "liquid", and the one thing this box is not holding
+     is a liquid -- it is holding energy, which has no top to ripple. */
+  function container(x, y, w, h, t, shellCol, name) {
+    if (h < 3) return;
+    const r = Math.min(28, h / 2);
+    roundRect(x, y, w, h, r);
+    ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
     ctx.strokeStyle = shellCol; ctx.lineWidth = 4; ctx.stroke();
 
-    const y = fillY(t);
-    if (bBot - y > 1) {
+    const fh = h * fillFrac(t);
+    if (fh > 1) {
       ctx.save();
-      roundRect(x, bTop, w, bBot - bTop, 26); ctx.clip();
-      const grad = ctx.createLinearGradient(0, y, 0, bBot);
-      grad.addColorStop(0, tempColor(t, 0.95));
-      grad.addColorStop(1, tempColor(t * 0.7, 0.8));
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, y, w, bBot - y);
-      // a wobbling surface, so it reads as something that can slosh
+      roundRect(x, y, w, h, r); ctx.clip();
+      const top = y + h - fh;
+      ctx.fillStyle = tempColor(t, 0.92);
+      ctx.fillRect(x, top, w, fh);
       ctx.beginPath();
-      ctx.moveTo(x, y + 30);
-      for (let px = x; px <= x + w; px += 16) {
-        ctx.lineTo(px, y + Math.sin(px * 0.013 + tNow * 1.5) * 5);
-      }
-      ctx.lineTo(x + w, y + 30);
-      ctx.closePath();
-      ctx.fillStyle = tempColor(t, 0.95);
-      ctx.fill();
-      // a bright lip on the surface line
-      ctx.beginPath();
-      for (let px = x; px <= x + w; px += 16) {
-        const yy = y + Math.sin(px * 0.013 + tNow * 1.5) * 5;
-        if (px === x) ctx.moveTo(px, yy); else ctx.lineTo(px, yy);
-      }
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+      ctx.moveTo(x, top); ctx.lineTo(x + w, top);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
       ctx.restore();
     }
-    label(name, x + w / 2, bBot - 42, Math.min(32, 10 + w * 0.09), 'rgba(255,255,255,0.72)');
-  }
 
-  bucket(gx, gw, tG, 'rgba(214,170,124,0.6)', 'GROUND');
-  if (thick > 0.002) bucket(ax, aw, tA, 'rgba(111,211,255,0.55)', 'AIR');
-  else label('NO AIR AT ALL', ax + 180, bBot - 150, 32, 'rgba(140,152,195,0.5)');
-
-  /* ---------- the level line across the gap ----------
-     When the two surfaces match, these two stubs become one unbroken line.
-     That moment is the whole lesson, so it gets its own ink. */
-  if (thick > 0.002) {
-    const yG = fillY(tG), yA = fillY(tA);
-    const same = Math.abs(yG - yA) < 7;
-    ctx.beginPath();
-    ctx.moveTo(gx + gw, yG); ctx.lineTo(gx + gw + SCENE.gapX / 2, yG);
-    ctx.moveTo(ax - SCENE.gapX / 2, yA); ctx.lineTo(ax, yA);
-    ctx.setLineDash(same ? [] : [10, 10]);
-    ctx.lineWidth = same ? 5 : 3;
-    ctx.strokeStyle = same ? 'rgba(159,240,255,0.95)' : 'rgba(255,255,255,0.3)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (same) label('same temperature', (gx + gw + ax) / 2, Math.min(yG, yA) - 34, 20, 'rgba(159,240,255,0.9)');
-  }
-
-  /* ---------- the pipes ---------- */
-
-  // SUN -> GROUND: down onto the ground bucket's top-left shoulder.
-  const sx1 = SCENE.sunX + SCENE.sunR * 0.55, sy1 = SCENE.sunY + SCENE.sunR + 18;
-  const sx2 = gx + 40,                        sy2 = bTop - 10;
-  pipeTrack(sx1, sy1, sx2, sy2, 16, sunOn ? 'rgba(255,211,77,0.18)' : 'rgba(255,255,255,0.04)');
-  flowDots(linePath(sx1, sy1, sx2, sy2), flowSunGround, '#ffd34d', tNow, 11);
-
-  // GROUND <-> AIR: across the gap near the floor, like two joined vessels.
-  if (thick > 0.002) {
-    const py = bBot + 46;
-    pipeTrack(gx + gw - 30, py, ax + 30, py, 20, 'rgba(255,255,255,0.10)');
-    flowDots(linePath(gx + gw - 30, py, ax + 30, py), flowGroundAir, '#9ff0ff', tNow, 12);
-    label(Math.abs(flowGroundAir) < 4 ? 'balanced'
-          : (flowGroundAir > 0 ? 'ground → air' : 'air → ground'),
-          (gx + gw + ax) / 2, py + 52, 21, 'rgba(160,200,230,0.8)');
-  }
-
-  // AIR -> SPACE: up out of the air bucket. Always running.
-  if (thick > 0.002) {
-    const x = ax + aw - 60;
-    pipeTrack(x, bTop - 12, x, 130, 14, 'rgba(255,255,255,0.07)');
-    flowDots(linePath(x, bTop - 12, x, 130), flowAirSpace, '#b9c6ff', tNow, 10);
-    label('air → space', x + 130, (bTop + 130) / 2, 20, 'rgba(185,198,255,0.7)');
-  }
-
-  // GROUND -> SPACE, direct: only open where there is no atmosphere.
-  if (flowGroundSpace > 0.5) {
-    const x = gx + gw - 46;
-    pipeTrack(x, bTop - 12, x, 130, 14, 'rgba(255,255,255,0.07)');
-    flowDots(linePath(x, bTop - 12, x, 130), flowGroundSpace, '#ffb8a0', tNow, 10);
-    label('ground → space', x - 150, (bTop + 130) / 2, 20, 'rgba(255,184,160,0.72)');
-  }
-
-  /* ---------- the readouts, each INSIDE the top of its own bucket ----------
-     Above the buckets they sat exactly where the two space pipes leave, and a
-     number with a pipe running through it is not a readout. Inside, they are
-     in the one part of a bucket that is always empty -- nothing here ever
-     reaches the top of the scale -- and each number is unmistakably attached
-     to the bucket it describes. */
-  const boxW = 236, boxH = 100;
-  function readout(cx, title, value, color) {
-    const x = cx - boxW / 2, y = bTop + 22;
-    roundRect(x, y, boxW, boxH, 18);
-    ctx.fillStyle = 'rgba(8,12,30,0.8)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.stroke();
-    label(title, x + boxW / 2, y + 25, 16, 'rgba(160,172,210,0.9)');
-    ctx.font = '800 42px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(Math.round(value) + '°', x + boxW / 2, y + 66);
+    /* Name and temperature sit on the container's centre line, which the fill
+       surface crosses at some point in every run. A shadow is cheaper than
+       moving them: anywhere else they would have to dodge the fill, the
+       arrows, or both, as the slider moves. */
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 14;
+    label(name, x + 34, cy, 30, 'rgba(255,255,255,0.85)', 'left');
+    ctx.font = '800 54px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(Math.round(t) + '°', x + w - 34, cy);
     ctx.textAlign = 'left';
+    ctx.restore();
   }
-  readout(gx + gw / 2, 'GROUND', tG, tempColor(tG));
-  if (thick > 0.002) readout(ax + aw / 2, 'AIR', tA, tempColor(tA));
+
+  if (hasAir) container(L, aTop, wBox, aH, tA, 'rgba(111,211,255,0.55)', 'AIR');
+  container(L, gTop, wBox, gBot - gTop, tG, 'rgba(214,170,124,0.6)', 'GROUND');
+
+  /* ---------- the four arrows ----------
+     Each one starts ON its source, so the diagram never has to be told where
+     energy came from. Every route is always drawn; one carrying nothing is
+     hollow, which is the whole point at 100% atmosphere. */
+
+  // SUN -> GROUND. Down the outside, then in through the ground's left face.
+  // Routed clear of the atmosphere entirely rather than through it: the air
+  // does not touch this arrow in the model, so it should not touch it here.
+  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 108],
+         [SCENE.sunX, gTop + 90],
+         [L + 2,      gTop + 90]],
+        flowSunGround, 'rgba(255,200,64,0.95)');
+
+  // GROUND <-> AIR. One straight run across the gap, and it flips at night.
+  if (hasAir) {
+    const x = L + 300;
+    arrow([[x, gTop - 6], [x, SCENE.airBotMax + 6]], flowGroundAir, 'rgba(130,226,255,0.95)');
+  }
+
+  // AIR -> SPACE, straight up out of the top of the atmosphere.
+  if (hasAir) {
+    const x = L + 660;
+    arrow([[x, aTop - 6], [x, 150]], flowAirSpace, 'rgba(165,180,255,0.95)');
+  }
+
+  // GROUND -> SPACE, direct: out of the ground's right face, around the
+  // outside of the atmosphere, and away. The detour IS the point -- this is
+  // the route the air is sitting on, and the elbow shows it being sat on.
+  arrow([[R - 2,  gTop + 90],
+         [R + 210, gTop + 90],
+         [R + 210, 150]],
+        flowGroundSpace, 'rgba(255,150,120,0.95)');
 }
 
 /* ===========================================================================
@@ -715,7 +756,6 @@ requestAnimationFrame(frame);
 const sunBtn  = document.getElementById('sunBtn');
 const thickEl = document.getElementById('thick');
 const thickLcd= document.getElementById('thickLcd');
-const stateLcd= document.getElementById('stateLcd');
 
 sunBtn.addEventListener('click', () => {
   sunOn = !sunOn;
@@ -729,15 +769,10 @@ thickEl.addEventListener('input', () => {
 });
 setThickness(+thickEl.value / 100);
 
-/* The readout says which way the planet is going, which is the question the
-   whole dashboard exists to answer. The threshold is in degrees per second so
-   it reads the same at any frame rate. */
-function syncState() {
-  const net = flowSunGround - flowGroundSpace - flowAirSpace;
-  const rate = net / (C_GROUND + capAir());
-  stateLcd.textContent = Math.abs(rate) < 0.08 ? 'steady' : (rate > 0 ? 'warming' : 'cooling');
-  stateLcd.style.color = Math.abs(rate) < 0.08 ? '#9ff0ff' : (rate > 0 ? '#ffd34d' : '#9fb6ff');
-}
+/* The warming/cooling chip is gone. The arrows already say it -- in is wider
+   than out, or it is not -- and a word that repeats the picture is one more
+   thing to read. */
+function syncState() {}
 
 /* ===========================================================================
    DEV PANEL — type "dev"

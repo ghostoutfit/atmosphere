@@ -27,28 +27,71 @@ This is the one idea the drawing carries, so it carries it geometrically:
 
 | drawing | meaning |
 | --- | --- |
-| a bucket's **width** | its heat capacity |
-| its **fill height** | its temperature |
-| the **shaded area** | its energy |
+| a container's **size** | its heat capacity |
+| its **fill level** | its temperature |
 
-    temperature = energy / capacity          (height = area / width)
+    temperature = energy / capacity
 
-Two buckets at the same height hold wildly different *amounts* at the same
+Two containers at the same fill level hold wildly different *amounts* at the same
 *temperature* — which is exactly why a thick atmosphere makes a night less cold
-without making the day less bright. "They exchange until they are at the same
-temperature" is then literally what the picture does: connected vessels level off,
-and they level off at the same **height**, not the same amount.
+without making the day less bright. The air container grows with the slider, so
+"a bigger atmosphere" is something you can see before anything has moved.
 
-## The buckets stand side by side, and that is not a diagram
+## It is a schematic: ground below, air above, no axis
 
-Stacked the way the sky really is — air above ground — the two buckets would have had
-different pixel heights, so the same temperature would have drawn at two different
-heights and "they level off" would have been invisible. Side by side on one baseline,
-with one height-per-degree axis drawn down the left, the claim is something the
-picture backs up rather than something the caption asserts.
+An earlier build stood the two containers side by side on a shared degree axis, so
+that equal temperatures drew at equal heights and "they level off" was visible as one
+unbroken line. **That was dropped on purpose.** The arrangement everyone already has
+in their head — ground at the bottom, air above it, space above that — is worth more
+than the one clever reading, and a y-axis on a cartoon invites measurement the diagram
+is not offering.
 
-The cost is that the scene is no longer a cross-section of a planet. **That trade is
-intentional. This is a dashboard, not a diagram.** Do not "fix" it by stacking them.
+So there is no vertical scale. Height on this screen means only where a thing sits in
+the sky. What each container still says honestly:
+
+- its **size** — how much it can hold (the air grows with the slider)
+- its **fill level** — how warm it is
+
+and the arrows say how fast energy moves and which way. Do not re-introduce an axis.
+
+### Everything else is stripped
+
+No flow captions, no "always cold, always taking", no warming/cooling chip, no face on
+the sun. Four names, two numbers, four arrows. Each thing removed was a thing that
+repeated what the picture already said; if a change wants to add a caption, the honest
+question is why the drawing is not carrying it.
+
+**The fill is flat.** A sloshing surface said *liquid*, and the one thing a container
+here is not holding is a liquid — it is holding energy, which has no top to ripple.
+
+**At night the sun is not there.** A dimmed sun still occupies the corner and still
+looks like a source, so the eye keeps checking it. The word `NIGHTTIME` sits where it
+was, so nothing else on the stage moves.
+
+## The arrows
+
+Every transfer is an arrow, and **every arrow is always drawn** — the set of paths
+energy *can* take is part of what the diagram teaches, and an arrow that vanishes at
+zero takes the lesson with it. A path carrying nothing is a hollow dashed outline. At
+100% atmosphere that is exactly the point: `ground → space` is still there, visibly
+shut.
+
+**Width is the rate, and only width.** One linear mapping shared by all four, or two
+arrows of equal width would mean different things. `ARROW_PER_UNIT` is tuned down from
+the obvious value: at 0.082 the Sun's arrow was 58px against 28px for the two leaving,
+and a viewer read "the Sun wins" off a planet in exact balance.
+
+**The head is a fixed size.** Scaling it with the shaft made a strong flow read as
+about twice its quantity, because area goes as the square of a length and the eye
+reads area. A constant head is punctuation: which way, not how much. It only shrinks
+below `HEAD_KNEE`, where a full head on a hairline shaft stops reading as an arrow.
+
+**They are flowchart elbows, not curves.** An arrow must start *on* the thing that
+sends the energy — a straight shaft could not leave the ground, get around the
+atmosphere and reach space, so it floated off to one side unattached. A freehand curve
+sweeps through unreserved space and reads as a *trajectory*, as if the energy
+travelled along that arc. A right angle reads as what it is: a connection between two
+boxes, routed around what is in the way.
 
 ## The four pipes
 
@@ -90,13 +133,24 @@ This is the one place the sim does bookkeeping rather than physics, and it is th
 that moving the slider asks a question about the future — *how will this planet
 behave?* — instead of being a free injection of heat.
 
-## The colour ramp goes through cream, not green
+## The colour ramp keeps blue dominant until the midpoint
 
-Both obvious shortcuts go green in the middle. A straight line in RGB from blue to
-yellow passes through a muddy grey-green; sweeping hue from 205 to 12 passes through
-120, which is green at full saturation — a 50° planet came out the colour of a lawn.
-`T_STOPS` picks the midpoints by hand and goes through a **pale warm cream**, which is
-what a real thermal scale does and what nothing mistakes for a temperature it isn't.
+Green is the hazard, and it got in three separate ways before `T_STOPS` settled:
+
+1. A straight RGB line from blue to yellow passes through a muddy grey-green.
+2. Sweeping hue from 205 to 12 passes through 120 — green at full saturation. A 50°
+   planet came out the colour of a lawn.
+3. Even explicit stops went wrong when the cold one was **cyan**: cyan → cream has
+   green high and blue falling at both ends, so the midpoint landed on pale sage and a
+   35° planet was the colour of a mint.
+
+The rule that actually fixes it: **green can only win where blue has already dropped
+and red has not yet risen**, so keep blue the dominant channel all the way to the
+midpoint. The cold stop is periwinkle, not cyan, and the midpoint is a warm white.
+
+A container's gradient uses **one temperature at two alphas**, not two temperatures.
+Ramping the bottom toward a colder colour walked straight back into the green zone.
+A container is one temperature; its gradient must not imply two.
 
 ## Calibration lives in the console
 
@@ -125,9 +179,7 @@ half its warmth in under four seconds; a blanketed one takes twenty-two. That ra
 the stability the title is talking about, and it comes from the air bucket being
 *wide* — not from any trick with radiation.
 
-Nothing reaches the top of the 90° scale, which is why the readouts can sit inside the
-buckets' always-empty tops. Above the buckets they sat exactly where the two space
-pipes leave, and a number with a pipe running through it is not a readout.
+Nothing reaches `T_SCALE` (90), so no container ever overflows.
 
 ## Dev panel
 
