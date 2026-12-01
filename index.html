@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atmosphere — a planet's energy dashboard</title>
+<style>
+  :root {
+    --space:   #0b1026;
+    --space2:  #161d3f;
+    --ink:     #f3f6ff;
+    --dim:     #8a93b8;
+    --sun:     #ffd34d;
+    --ground:  #8d6a4a;
+    --air:     #6fd3ff;
+    --hot:     #ff6b4a;
+    --panel:   rgba(255,255,255,0.06);
+    --edge:    rgba(255,255,255,0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--space);
+    color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #wrap {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+  }
+  h1 {
+    font-size: 20px; font-weight: 800; letter-spacing: 0.01em;
+    margin: 4px 0 2px;
+  }
+  .sub { color: var(--dim); font-size: 13px; margin: 0 0 14px; }
+
+  /* ---- the stage ---- */
+  #stageBox {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #070a1c 0%, #0d1430 55%, #121a3c 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.09), 0 18px 50px rgba(0,0,0,0.55);
+  }
+  #stage { display: block; width: 100%; height: auto; }
+
+  /* ---- controls ---- */
+  #controls {
+    display: flex; align-items: center; gap: 14px;
+    margin-top: 14px; padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+  .spacer { flex: 1; }
+  .divider { width: 1px; align-self: stretch; background: var(--edge); }
+
+  button.big {
+    font: inherit; font-weight: 800; font-size: 15px;
+    color: #2a1d00;
+    background: var(--sun);
+    border: none; border-radius: 999px;
+    padding: 10px 0; width: 150px;          /* widest state: "SUN IS OFF" */
+    text-align: center; white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 18px rgba(255,211,77,0.55);
+    transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+  }
+  button.big.off {
+    color: #c9d0ee;
+    background: #2a3156;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 0 rgba(0,0,0,0);
+  }
+  button.big:active { transform: translateY(1px); }
+
+  .sliderBlock { display: flex; flex-direction: column; gap: 4px; min-width: 260px; }
+  .sliderBlock label {
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .sliderRow { display: flex; align-items: center; gap: 10px; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--air); cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 18px; height: 18px; border: none; border-radius: 50%;
+    background: var(--air); cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
+  }
+  .lcd {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800; font-size: 13px;
+    min-width: 54px; text-align: right;
+    color: var(--ink);
+  }
+
+  .hint { color: var(--dim); font-size: 11px; margin-top: 10px; text-align: center; }
+
+  /* ---- dev panel ---- */
+  #dev {
+    display: none;
+    margin-top: 14px; padding: 14px 16px;
+    background: rgba(255,216,77,0.05);
+    border: 1px solid rgba(255,216,77,0.3);
+    border-radius: 16px;
+  }
+  #dev.on { display: block; }
+  #dev h2 {
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: #ffd84d; margin: 0 0 10px;
+  }
+  #dev .note { color: var(--dim); font-size: 11px; margin: -4px 0 12px; line-height: 1.5; }
+  .devRow {
+    display: grid; grid-template-columns: 210px 1fr 70px;
+    align-items: center; gap: 12px; margin-bottom: 8px;
+  }
+  .devRow span.name { font-size: 12px; color: #e8ecff; }
+  .devRow .lcd { color: #ffd84d; min-width: 0; }
+  .devSub {
+    grid-column: 1 / -1;
+    font-size: 10px; color: var(--dim); margin: -4px 0 10px; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <h1>Atmosphere</h1>
+  <p class="sub">A planet keeps its warmth in two buckets. Watch what happens to each one when you
+     change how big the air bucket is — then switch the Sun off and watch the night.</p>
+
+  <div id="stageBox"><canvas id="stage" width="1900" height="1120"></canvas></div>
+
+  <div id="controls">
+    <button id="sunBtn" class="big">SUN IS ON</button>
+    <div class="divider"></div>
+    <div class="spacer"></div>
+    <div class="sliderBlock">
+      <label for="thick">How much atmosphere</label>
+      <div class="sliderRow">
+        <input id="thick" type="range" min="0" max="100" step="1" value="60">
+        <span id="thickLcd" class="lcd">60%</span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="divider"></div>
+    <div class="sliderBlock" style="min-width:150px;">
+      <label>Readout</label>
+      <div class="sliderRow"><span id="stateLcd" class="lcd" style="min-width:0;">warming</span></div>
+    </div>
+  </div>
+
+  <div id="dev">
+    <h2>Dev — transfer rates</h2>
+    <p class="note">Every rate is energy per second per degree of difference. The model is three
+       pipes and nothing else: the Sun fills the Ground, the Ground and the Air trade until their
+       temperatures match, and the Air leaks to Space. A fourth pipe lets the bare Ground radiate
+       straight to Space, and the atmosphere is what closes it.</p>
+    <div id="devRows"></div>
+    <h2 style="margin-top:16px;">Dev — the buckets</h2>
+    <div id="devRows2"></div>
+  </div>
+
+  <p class="hint">Type <b>dev</b> anywhere on the page for the transfer-rate sliders.</p>
+</div>
+
+<script>
+/* ============================================================================
+   ATMOSPHERE — a Prius-dashboard reading of a planet's energy budget.
+
+   WHAT THIS IS NOT: there is no greenhouse gas here, no infrared window, no
+   absorption spectrum. Those are the real mechanism and they are deliberately
+   out of frame. What is left is the thing that mechanism BUYS you, which is
+   the part a learner can hold: energy moves between places at a rate, and a
+   planet's temperature is whatever balances those rates.
+
+   FOUR PLACES. Two of them hold energy (GROUND, AIR) and two of them do not
+   (SUN is an unlimited source, SPACE an unlimited sink). So there are exactly
+   two numbers of state in the whole simulation:
+
+       groundE, airE        (energy, in arbitrary units)
+
+   and everything you see on the stage is drawn from those two plus the slider.
+
+   TEMPERATURE IS NOT ENERGY. This is the one idea the drawing has to carry, so
+   it carries it geometrically: each bucket's WIDTH is its heat capacity and
+   each bucket's FILL HEIGHT is its temperature. The filled area is the energy.
+   A wide bucket and a narrow bucket at the same fill height hold very different
+   amounts of energy at the same temperature -- which is exactly why a thick
+   atmosphere makes a night less cold without making a day less bright.
+
+       temperature = energy / capacity          (fill height = area / width)
+
+   "Exchange until they are at the same temperature" is then literally what the
+   picture does: two connected vessels level off, and they level off at the same
+   HEIGHT, not at the same amount.
+   ========================================================================= */
+
+/* ---------------------------------------------------------------------------
+   THE RATES. All four are "per second, per degree", so each one is the slope
+   of a pipe and the units all cancel the same way. Dev sliders write these.
+   ------------------------------------------------------------------------ */
+
+let SUN_POWER   = 625;   // energy/second the Sun puts into the Ground. Not per
+                         // degree -- a star does not care how warm you are.
+
+let K_GROUND_AIR = 60;   // GROUND <-> AIR. The only two-way pipe, and the only
+                         // one that can run backwards: at night the air is the
+                         // warmer of the two and it hands energy back down.
+                         // Wide, so the two buckets track each other closely --
+                         // but NOT infinite, and the gap that leaves is real:
+                         // in daylight energy is flowing THROUGH the ground into
+                         // the air, and a pipe only carries a flow when its two
+                         // ends differ. The levels meet exactly at night, when
+                         // there is nothing left to carry.
+
+let K_AIR_SPACE  = 8.9;  // AIR -> SPACE. The planet's actual exhaust. "The air
+                         // always transfers a bit of energy to space" -- always,
+                         // day and night, which is why nothing runs away.
+                         // SCALED BY THICKNESS, because half as much air is half
+                         // as much stuff to radiate from. Without that scaling
+                         // the pipe snapped open the instant any air existed,
+                         // and a 25% atmosphere came out COLDER than bare rock
+                         // (41.5 against 50) -- a dip in the middle of the
+                         // slider that tells the learner the opposite of the
+                         // truth. With it, every notch of atmosphere is warmer
+                         // than the one below it.
+
+let K_GROUND_SPACE = 17.9; // GROUND -> SPACE *directly*, for the bare-rock case.
+                         // This is the pipe the atmosphere closes (see below),
+                         // and it is wide: bare rock dumps heat fast. Twice the
+                         // air pipe, so a bare planet settles at half the
+                         // temperature of a blanketed one.
+
+/* ---------------------------------------------------------------------------
+   THE BUCKETS.
+   ------------------------------------------------------------------------ */
+
+let C_GROUND = 100;      // fixed. The ground is the ground.
+
+let C_AIR_FULL = 200;    // the air's capacity AT FULL THICKNESS. The slider
+                         // scales this linearly, so "more atmosphere" means a
+                         // literally bigger bucket -- and that, not any trick
+                         // with radiation, is where the stability comes from.
+                         // Twice the bucket is twice as long to fill or empty.
+
+/* HOW THE ATMOSPHERE BLOCKS THE DIRECT PIPE. At thickness 0 the ground radiates
+   to space at the full K_GROUND_SPACE and the air does not exist. At thickness
+   1 that direct path is shut and every joule has to go the long way, through
+   the air. GROUND_LEAK is how much still escapes directly at full thickness --
+   kept at 0 so the two extremes are cleanly different; a dev slider moves it. */
+let GROUND_LEAK = 0.0;
+
+/* The exchange pipe scales with thickness too: no air, no contact. But it
+   saturates early (a thin shell still touches the whole ground), so a wisp of
+   atmosphere already conducts well. This keeps the interesting part of the
+   slider in the middle rather than bunched at the top. */
+function airContact(thick) { return Math.min(1, thick * 2.5); }
+
+/* ---------------------------------------------------------------------------
+   STATE
+   ------------------------------------------------------------------------ */
+
+let groundE = 0;
+let airE    = 0;
+let sunOn   = true;
+let thick   = 0.60;         // 0 .. 1, the big slider
+
+/* Live flow readings, set by step() and read by the drawing so the arrows can
+   show the real number instead of a guess. Energy per second, signed for the
+   two-way pipe (positive = ground to air). */
+let flowSunGround   = 0;
+let flowGroundAir   = 0;
+let flowGroundSpace = 0;
+let flowAirSpace    = 0;
+
+function capAir()      { return Math.max(0.0001, C_AIR_FULL * thick); }
+function tempGround()  { return groundE / C_GROUND; }
+function tempAir()     { return thick <= 0 ? 0 : airE / capAir(); }
+
+/* ---------------------------------------------------------------------------
+   THE MODEL. One explicit Euler step, substepped so that cranking a rate
+   slider to its maximum cannot make the exchange pipe overshoot and ring.
+   The stiffest time constant here is the ground/air exchange, so that is what
+   sets the substep count.
+   ------------------------------------------------------------------------ */
+
+function step(dt) {
+  const contact = airContact(thick);
+  const kGA = K_GROUND_AIR * contact;
+
+  // How many substeps keep the fastest pipe stable? Compare dt against the
+  // exchange time constant; 1/4 of it is comfortably inside the stability
+  // limit for explicit Euler on a two-body exchange.
+  const tauGA = 1 / Math.max(1e-6, kGA * (1 / C_GROUND + 1 / capAir()));
+  const n = Math.max(1, Math.min(240, Math.ceil(dt / (tauGA * 0.25))));
+  const h = dt / n;
+
+  let fSG = 0, fGA = 0, fGS = 0, fAS = 0;
+
+  for (let i = 0; i < n; i++) {
+    const tG = tempGround();
+    const tA = tempAir();
+
+    // SUN -> GROUND. Nothing else in the sim is a constant like this; it is
+    // the only term that does not depend on a temperature.
+    const sun = sunOn ? SUN_POWER : 0;
+
+    // GROUND <-> AIR, driven by the DIFFERENCE, which is the whole reason they
+    // settle level: the pipe shuts itself off the moment the heights match.
+    const ga = kGA * (tG - tA);
+
+    // GROUND -> SPACE, direct, open only to the degree the air is absent.
+    const openness = (1 - thick) + GROUND_LEAK * thick;
+    const gs = K_GROUND_SPACE * openness * tG;
+
+    // AIR -> SPACE, always, and proportional to how warm the air is. With no
+    // atmosphere there is no air to radiate, so this is zero and the ground's
+    // direct pipe is carrying everything.
+    const as = thick <= 0 ? 0 : K_AIR_SPACE * thick * tA;
+
+    groundE += (sun - ga - gs) * h;
+    airE    += (ga - as) * h;
+
+    // Energy cannot go below nothing. In practice the pipes shut off as the
+    // temperature falls so this never bites, but a slammed dev slider can
+    // outrun the substepping and we would rather clamp than draw a negative
+    // bucket.
+    if (groundE < 0) groundE = 0;
+    if (airE    < 0) airE    = 0;
+
+    fSG += sun; fGA += ga; fGS += gs; fAS += as;
+  }
+
+  flowSunGround   = fSG / n;
+  flowGroundAir   = fGA / n;
+  flowGroundSpace = fGS / n;
+  flowAirSpace    = fAS / n;
+}
+
+/* When the atmosphere shrinks, the air it held has to go somewhere. Dropping
+   the slider should not quietly destroy energy (nor create it when you raise
+   the slider), so the air's energy is rescaled to keep its TEMPERATURE the
+   same across the change and the difference is handed to the ground. Shrink
+   the air to nothing and the ground inherits all of it.
+
+   This is the one place the sim is doing bookkeeping rather than physics, and
+   it is there so that moving the slider is a question about the future -- how
+   will this planet behave? -- and not a free injection of heat. */
+function setThickness(next) {
+  const prevCap = thick > 0 ? capAir() : 0;
+  const tA = thick > 0 ? tempAir() : 0;
+  thick = next;
+  const newCap = thick > 0 ? capAir() : 0;
+  const keep = tA * newCap;             // energy needed to hold the same temp
+  const freed = (prevCap > 0 ? airE : 0) - keep;
+  airE = thick > 0 ? keep : 0;
+  groundE += freed;                      // may be negative when growing the air
+  if (groundE < 0) groundE = 0;
+}
+
+/* ===========================================================================
+   DRAWING
+   ========================================================================= */
+
+const cv  = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+/* The stage is authored at 1900x1120 and scaled by CSS, so every number below
+   is in those units and the layout never has to care about the window. */
+
+/* THE TWO BUCKETS STAND SIDE BY SIDE ON ONE BASELINE, and that is the whole
+   reason the picture works. Stacked (air above ground, the way the sky really
+   is) they would have had different pixel heights, so the same temperature
+   would have drawn at two different heights and "they level off" would have
+   been invisible. Side by side, one baseline, one height-per-degree:
+
+       every bucket's surface is at the same height IF AND ONLY IF the two
+       are at the same temperature.
+
+   The cost is that the drawing is no longer a cross-section of a planet. That
+   is a trade worth making -- this is a dashboard, not a diagram. */
+const SCENE = {
+  baseY:    990,        // both buckets stand here
+  topY:     330,        // ... and this height is T_SCALE degrees
+  pxPerCap: 2.6,        // a bucket's WIDTH is its capacity, at this scale
+  groundX:  540,        // the ground bucket never moves. It is the landmark.
+  gapX:     110,        // the gap the connecting pipe crosses
+  sunX:     195,
+  sunY:     205,
+  sunR:      92
+};
+
+/* The top of a bucket is this many degrees. The hottest the model reaches is
+   81 (full atmosphere, sun on), so nothing overflows. */
+const T_SCALE = 90;
+
+/* Cold blue -> hot red, down an explicit list of stops.
+   BOTH of the obvious shortcuts go green in the middle. A straight line in RGB
+   from blue to yellow passes through a muddy grey-green; sweeping the hue from
+   205 to 12 passes through 120, which is green at full saturation -- a 50-degree
+   planet came out the colour of a lawn. The way out is to pick the midpoints by
+   hand and go through a PALE warm cream, which is what a real thermal scale
+   does and what nothing mistakes for a temperature it isn't. */
+const T_STOPS = [
+  [0.00,  47, 127, 245],   // deep blue   -- frozen
+  [0.25,  88, 200, 240],   // cyan        -- cold
+  [0.50, 255, 233, 168],   // pale cream  -- mild
+  [0.75, 255, 163,  61],   // orange      -- warm
+  [1.00, 255,  63,  46]    // red         -- hot
+];
+
+function tempColor(t, alpha) {
+  const u = Math.max(0, Math.min(1, t / T_SCALE));
+  let i = 0;
+  while (i < T_STOPS.length - 2 && u > T_STOPS[i + 1][0]) i++;
+  const a = T_STOPS[i], b = T_STOPS[i + 1];
+  const k = (u - a[0]) / (b[0] - a[0]);
+  const r = Math.round(a[1] + (b[1] - a[1]) * k);
+  const g = Math.round(a[2] + (b[2] - a[2]) * k);
+  const bl= Math.round(a[3] + (b[3] - a[3]) * k);
+  return 'rgba(' + r + ',' + g + ',' + bl + ',' + (alpha == null ? 1 : alpha) + ')';
+}
+
+function groundW() { return C_GROUND * SCENE.pxPerCap; }
+function airW()    { return thick <= 0 ? 0 : capAir() * SCENE.pxPerCap; }
+function airX()    { return SCENE.groundX + groundW() + SCENE.gapX; }
+function fillY(t)  { return SCENE.baseY - (SCENE.baseY - SCENE.topY) * Math.max(0, Math.min(1, t / T_SCALE)); }
+
+function roundRect(x, y, w, h, r) {
+  const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x,     y + h, rr);
+  ctx.arcTo(x,     y + h, x,     y,     rr);
+  ctx.arcTo(x,     y,     x + w, y,     rr);
+  ctx.closePath();
+}
+
+/* --- stars, drawn once into a pattern-ish fixed list so they do not crawl --- */
+const STARS = [];
+(function seedStars() {
+  let s = 12345;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 140; i++) {
+    STARS.push({ x: rnd() * W, y: rnd() * (SCENE.topY - 30), r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
+  }
+})();
+
+/* --- the flowing dots. Each pipe owns a list of phases 0..1 that advance at a
+   speed set by that pipe's actual flow, which is what makes the dashboard read
+   as a dashboard: the picture's pace IS the number. --- */
+function flowDots(path, rate, color, tNow, size) {
+  const speed = Math.min(1.4, Math.abs(rate) / 420);    // laps per second
+  if (speed < 0.004) return;
+  const n = 7;
+  const dir = rate < 0 ? -1 : 1;
+  for (let i = 0; i < n; i++) {
+    let u = ((tNow * speed) + i / n) % 1;
+    if (dir < 0) u = 1 - u;
+    const p = path(u);
+    const fade = Math.sin(Math.PI * ((tNow * speed * dir + i / n) % 1 + 1) % 1);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, size * (0.6 + 0.4 * Math.abs(fade)), 0, 6.2832);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.35 + 0.65 * Math.abs(fade);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function linePath(x1, y1, x2, y2) {
+  return u => ({ x: x1 + (x2 - x1) * u, y: y1 + (y2 - y1) * u });
+}
+
+function pipeTrack(x1, y1, x2, y2, w, color) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+  ctx.lineWidth = w;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+function label(text, x, y, size, color, align) {
+  ctx.font = '800 ' + size + 'px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+  ctx.textAlign = 'left';
+}
+
+let tNow = 0;
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  const tG = tempGround(), tA = tempAir();
+  const gx = SCENE.groundX, gw = groundW();
+  const ax = airX(),        aw = airW();
+  const bTop = SCENE.topY,  bBot = SCENE.baseY;
+
+  /* ---------- SPACE ---------- */
+  for (const st of STARS) {
+    ctx.globalAlpha = st.a * (0.6 + 0.4 * Math.sin(tNow * 1.3 + st.ph));
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  label('SPACE', W / 2 + 180, 58, 34, 'rgba(180,192,230,0.78)');
+  label('always cold, always taking', W / 2 + 180, 96, 20, 'rgba(140,152,195,0.6)');
+
+  /* ---------- SUN ---------- */
+  ctx.save();
+  ctx.translate(SCENE.sunX, SCENE.sunY);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 6.2832 + tNow * 0.22;
+    const r0 = SCENE.sunR + 18, r1 = SCENE.sunR + 46 + (sunOn ? 10 * Math.sin(tNow * 2 + i) : 0);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+    ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.strokeStyle = sunOn ? 'rgba(255,211,77,0.85)' : 'rgba(120,130,170,0.4)';
+    ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(0, 0, 10, 0, 0, SCENE.sunR);
+  if (sunOn) { g.addColorStop(0, '#fff6c9'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ffa71f'); }
+  else       { g.addColorStop(0, '#3a4166'); g.addColorStop(1, '#262c49'); }
+  ctx.beginPath(); ctx.arc(0, 0, SCENE.sunR, 0, 6.2832);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 3; ctx.stroke();
+  // a face, because this is a cartoon
+  ctx.fillStyle = sunOn ? 'rgba(90,55,0,0.85)' : 'rgba(150,158,195,0.45)';
+  ctx.beginPath(); ctx.arc(-26, -12, 8, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc( 26, -12, 8, 0, 6.2832); ctx.fill();
+  ctx.beginPath();
+  if (sunOn) ctx.arc(0, 6, 30, 0.25, Math.PI - 0.25);
+  else       ctx.arc(0, 40, 26, Math.PI + 0.35, -0.35);
+  ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.strokeStyle = sunOn ? 'rgba(90,55,0,0.85)' : 'rgba(150,158,195,0.45)';
+  ctx.stroke();
+  ctx.restore();
+  label(sunOn ? 'SUN' : 'SUN (OFF)', SCENE.sunX, SCENE.sunY + SCENE.sunR + 74, 30,
+        sunOn ? '#ffd34d' : '#6e779e');
+
+  /* ---------- the degree axis ----------
+     One scale for both buckets, drawn once on the left, so the claim that the
+     two surfaces are comparable is something the picture backs up rather than
+     something the caption asserts. */
+  for (let d = 0; d <= T_SCALE; d += 30) {
+    const y = fillY(d);
+    ctx.beginPath();
+    ctx.moveTo(gx - 130, y); ctx.lineTo(W - 120, y);
+    ctx.setLineDash([3, 16]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    label(d + '°', gx - 156, y, 22, 'rgba(150,162,200,0.75)', 'right');
+  }
+
+  /* ---------- a bucket ----------
+     width = capacity, fill height = temperature, so the shaded area IS the
+     energy. Everything the model knows is in those two measurements. */
+  function bucket(x, w, t, shellCol, name) {
+    if (w < 2) return;
+    roundRect(x, bTop, w, bBot - bTop, 26);
+    ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fill();
+    ctx.strokeStyle = shellCol; ctx.lineWidth = 4; ctx.stroke();
+
+    const y = fillY(t);
+    if (bBot - y > 1) {
+      ctx.save();
+      roundRect(x, bTop, w, bBot - bTop, 26); ctx.clip();
+      const grad = ctx.createLinearGradient(0, y, 0, bBot);
+      grad.addColorStop(0, tempColor(t, 0.95));
+      grad.addColorStop(1, tempColor(t * 0.7, 0.8));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, bBot - y);
+      // a wobbling surface, so it reads as something that can slosh
+      ctx.beginPath();
+      ctx.moveTo(x, y + 30);
+      for (let px = x; px <= x + w; px += 16) {
+        ctx.lineTo(px, y + Math.sin(px * 0.013 + tNow * 1.5) * 5);
+      }
+      ctx.lineTo(x + w, y + 30);
+      ctx.closePath();
+      ctx.fillStyle = tempColor(t, 0.95);
+      ctx.fill();
+      // a bright lip on the surface line
+      ctx.beginPath();
+      for (let px = x; px <= x + w; px += 16) {
+        const yy = y + Math.sin(px * 0.013 + tNow * 1.5) * 5;
+        if (px === x) ctx.moveTo(px, yy); else ctx.lineTo(px, yy);
+      }
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+      ctx.restore();
+    }
+    label(name, x + w / 2, bBot - 42, Math.min(32, 10 + w * 0.09), 'rgba(255,255,255,0.72)');
+  }
+
+  bucket(gx, gw, tG, 'rgba(214,170,124,0.6)', 'GROUND');
+  if (thick > 0.002) bucket(ax, aw, tA, 'rgba(111,211,255,0.55)', 'AIR');
+  else label('NO AIR AT ALL', ax + 180, bBot - 150, 32, 'rgba(140,152,195,0.5)');
+
+  /* ---------- the level line across the gap ----------
+     When the two surfaces match, these two stubs become one unbroken line.
+     That moment is the whole lesson, so it gets its own ink. */
+  if (thick > 0.002) {
+    const yG = fillY(tG), yA = fillY(tA);
+    const same = Math.abs(yG - yA) < 7;
+    ctx.beginPath();
+    ctx.moveTo(gx + gw, yG); ctx.lineTo(gx + gw + SCENE.gapX / 2, yG);
+    ctx.moveTo(ax - SCENE.gapX / 2, yA); ctx.lineTo(ax, yA);
+    ctx.setLineDash(same ? [] : [10, 10]);
+    ctx.lineWidth = same ? 5 : 3;
+    ctx.strokeStyle = same ? 'rgba(159,240,255,0.95)' : 'rgba(255,255,255,0.3)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (same) label('same temperature', (gx + gw + ax) / 2, Math.min(yG, yA) - 34, 20, 'rgba(159,240,255,0.9)');
+  }
+
+  /* ---------- the pipes ---------- */
+
+  // SUN -> GROUND: down onto the ground bucket's top-left shoulder.
+  const sx1 = SCENE.sunX + SCENE.sunR * 0.55, sy1 = SCENE.sunY + SCENE.sunR + 18;
+  const sx2 = gx + 40,                        sy2 = bTop - 10;
+  pipeTrack(sx1, sy1, sx2, sy2, 16, sunOn ? 'rgba(255,211,77,0.18)' : 'rgba(255,255,255,0.04)');
+  flowDots(linePath(sx1, sy1, sx2, sy2), flowSunGround, '#ffd34d', tNow, 11);
+
+  // GROUND <-> AIR: across the gap near the floor, like two joined vessels.
+  if (thick > 0.002) {
+    const py = bBot + 46;
+    pipeTrack(gx + gw - 30, py, ax + 30, py, 20, 'rgba(255,255,255,0.10)');
+    flowDots(linePath(gx + gw - 30, py, ax + 30, py), flowGroundAir, '#9ff0ff', tNow, 12);
+    label(Math.abs(flowGroundAir) < 4 ? 'balanced'
+          : (flowGroundAir > 0 ? 'ground → air' : 'air → ground'),
+          (gx + gw + ax) / 2, py + 52, 21, 'rgba(160,200,230,0.8)');
+  }
+
+  // AIR -> SPACE: up out of the air bucket. Always running.
+  if (thick > 0.002) {
+    const x = ax + aw - 60;
+    pipeTrack(x, bTop - 12, x, 130, 14, 'rgba(255,255,255,0.07)');
+    flowDots(linePath(x, bTop - 12, x, 130), flowAirSpace, '#b9c6ff', tNow, 10);
+    label('air → space', x + 130, (bTop + 130) / 2, 20, 'rgba(185,198,255,0.7)');
+  }
+
+  // GROUND -> SPACE, direct: only open where there is no atmosphere.
+  if (flowGroundSpace > 0.5) {
+    const x = gx + gw - 46;
+    pipeTrack(x, bTop - 12, x, 130, 14, 'rgba(255,255,255,0.07)');
+    flowDots(linePath(x, bTop - 12, x, 130), flowGroundSpace, '#ffb8a0', tNow, 10);
+    label('ground → space', x - 150, (bTop + 130) / 2, 20, 'rgba(255,184,160,0.72)');
+  }
+
+  /* ---------- the readouts, each INSIDE the top of its own bucket ----------
+     Above the buckets they sat exactly where the two space pipes leave, and a
+     number with a pipe running through it is not a readout. Inside, they are
+     in the one part of a bucket that is always empty -- nothing here ever
+     reaches the top of the scale -- and each number is unmistakably attached
+     to the bucket it describes. */
+  const boxW = 236, boxH = 100;
+  function readout(cx, title, value, color) {
+    const x = cx - boxW / 2, y = bTop + 22;
+    roundRect(x, y, boxW, boxH, 18);
+    ctx.fillStyle = 'rgba(8,12,30,0.8)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.stroke();
+    label(title, x + boxW / 2, y + 25, 16, 'rgba(160,172,210,0.9)');
+    ctx.font = '800 42px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(Math.round(value) + '°', x + boxW / 2, y + 66);
+    ctx.textAlign = 'left';
+  }
+  readout(gx + gw / 2, 'GROUND', tG, tempColor(tG));
+  if (thick > 0.002) readout(ax + aw / 2, 'AIR', tA, tempColor(tA));
+}
+
+/* ===========================================================================
+   LOOP
+   ========================================================================= */
+
+let last = performance.now();
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;              // a backgrounded tab must not fast-forward
+  tNow += dt;
+  step(dt);
+  draw();
+  syncState();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ===========================================================================
+   CONTROLS
+   ========================================================================= */
+
+const sunBtn  = document.getElementById('sunBtn');
+const thickEl = document.getElementById('thick');
+const thickLcd= document.getElementById('thickLcd');
+const stateLcd= document.getElementById('stateLcd');
+
+sunBtn.addEventListener('click', () => {
+  sunOn = !sunOn;
+  sunBtn.textContent = sunOn ? 'SUN IS ON' : 'SUN IS OFF';
+  sunBtn.classList.toggle('off', !sunOn);
+});
+
+thickEl.addEventListener('input', () => {
+  setThickness(+thickEl.value / 100);
+  thickLcd.textContent = Math.round(thick * 100) + '%';
+});
+setThickness(+thickEl.value / 100);
+
+/* The readout says which way the planet is going, which is the question the
+   whole dashboard exists to answer. The threshold is in degrees per second so
+   it reads the same at any frame rate. */
+function syncState() {
+  const net = flowSunGround - flowGroundSpace - flowAirSpace;
+  const rate = net / (C_GROUND + capAir());
+  stateLcd.textContent = Math.abs(rate) < 0.08 ? 'steady' : (rate > 0 ? 'warming' : 'cooling');
+  stateLcd.style.color = Math.abs(rate) < 0.08 ? '#9ff0ff' : (rate > 0 ? '#ffd34d' : '#9fb6ff');
+}
+
+/* ===========================================================================
+   DEV PANEL — type "dev"
+   ========================================================================= */
+
+const DEV_ROWS = [
+  { id: 'kGA', name: 'Ground ↔ Air',        min: 0, max: 80,  step: 0.5, get: () => K_GROUND_AIR,   set: v => K_GROUND_AIR = v,
+    sub: 'How fast the two buckets level off with each other. Zero disconnects them: the air then just sits there losing whatever it already had.' },
+  { id: 'kGS', name: 'Ground → Space',      min: 0, max: 40,  step: 0.5, get: () => K_GROUND_SPACE, set: v => K_GROUND_SPACE = v,
+    sub: 'The bare-rock pipe, open only where there is no atmosphere. This one alone sets the no-atmosphere equilibrium: Sun power divided by this.' },
+  { id: 'kAS', name: 'Air → Space',         min: 0, max: 40,  step: 0.5, get: () => K_AIR_SPACE,    set: v => K_AIR_SPACE = v,
+    sub: 'The exhaust. With a full atmosphere this is the only way out, so it alone sets the warm equilibrium. Smaller than Ground → Space means a warmer planet.' },
+  { id: 'leak', name: 'Direct leak at full air', min: 0, max: 1,  step: 0.01, get: () => GROUND_LEAK,   set: v => GROUND_LEAK = v, pct: true,
+    sub: 'How much of the direct ground pipe stays open even at 100% atmosphere. 0 shuts it completely.' }
+];
+
+const DEV_ROWS2 = [
+  { id: 'sun', name: 'Sun power',                min: 0, max: 1500, step: 5, get: () => SUN_POWER,  set: v => SUN_POWER = v },
+  { id: 'cg',  name: 'Ground capacity',          min: 10, max: 400, step: 5, get: () => C_GROUND,   set: v => C_GROUND = v,
+    sub: 'The ground bucket’s width. Bigger means the same energy makes a smaller temperature change.' },
+  { id: 'ca',  name: 'Air capacity at 100%',     min: 10, max: 600, step: 5, get: () => C_AIR_FULL, set: v => C_AIR_FULL = v,
+    sub: 'The air bucket’s width at the top of the slider. This is where the night-time stability comes from — a wide bucket takes a long time to drain.' }
+];
+
+function buildDev(rows, host) {
+  host.innerHTML = rows.map(r =>
+    '<div class="devRow">' +
+      '<span class="name">' + r.name + '</span>' +
+      '<input id="dv_' + r.id + '" type="range" min="' + r.min + '" max="' + r.max + '" step="' + r.step + '" value="' + r.get() + '">' +
+      '<span class="lcd" id="dl_' + r.id + '">' + fmt(r, r.get()) + '</span>' +
+      (r.sub ? '<div class="devSub">' + r.sub + '</div>' : '') +
+    '</div>').join('');
+  for (const r of rows) {
+    const el = document.getElementById('dv_' + r.id);
+    el.addEventListener('input', () => {
+      r.set(+el.value);
+      document.getElementById('dl_' + r.id).textContent = fmt(r, +el.value);
+    });
+  }
+}
+function fmt(r, v) { return r.pct ? Math.round(v * 100) + '%' : (r.step < 1 ? v.toFixed(1) : String(Math.round(v))); }
+
+buildDev(DEV_ROWS,  document.getElementById('devRows'));
+buildDev(DEV_ROWS2, document.getElementById('devRows2'));
+
+let devBuf = '';
+window.addEventListener('keydown', e => {
+  if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+  devBuf = (devBuf + e.key).slice(-3).toLowerCase();
+  if (devBuf === 'dev') {
+    document.getElementById('dev').classList.toggle('on');
+    devBuf = '';
+  }
+});
+
+/* ===========================================================================
+   CALIBRATION — run from the console, not from the UI.
+   ========================================================================= */
+
+/* Where does this planet settle, and how long does it take to get there?
+   Both answers come from the same silent fast-forward, so the table below is
+   measured rather than derived -- if the model and the algebra ever disagree,
+   this is the one that is telling the truth. */
+function settleAt(thickness, opts) {
+  const o = opts || {};
+  const save = { g: groundE, a: airE, t: thick, s: sunOn };
+  thick = thickness;
+  sunOn = o.sun !== false;
+  groundE = o.g0 != null ? o.g0 : 0;
+  airE    = o.a0 != null ? o.a0 : 0;
+
+  const h = 0.01, limit = 4000;        // up to 4000 simulated seconds
+  let tHalf = null, prev = null, settledAt = null;
+  const target = o.target;
+  let t = 0;
+  for (let i = 0; i < limit / h; i++) {
+    step(h); t += h;
+    const T = tempGround();
+    if (target != null && tHalf == null && Math.abs(T - target) < Math.abs(target) * 0.5) tHalf = t;
+    if (prev != null && Math.abs(T - prev) < 1e-7 && settledAt == null && t > 1) { settledAt = t; break; }
+    prev = T;
+  }
+  const out = { thickness, groundT: tempGround(), airT: tempAir(), seconds: settledAt, halfway: tHalf };
+  groundE = save.g; airE = save.a; thick = save.t; sunOn = save.s;
+  return out;
+}
+
+/* The table the whole thing is for: what each amount of atmosphere does to the
+   day temperature, and -- the actual point -- how long the night takes. */
+window.runAtmosphereTests = function () {
+  const rows = [];
+  for (const th of [0, 0.25, 0.5, 0.75, 1]) {
+    const day = settleAt(th, { sun: true });
+    // now take the settled planet and switch the sun off: how long to halve?
+    const save = { g: groundE, a: airE, t: thick, s: sunOn };
+    thick = th; sunOn = false;
+    groundE = day.groundT * C_GROUND;
+    airE    = th > 0 ? day.airT * capAir() : 0;
+    const start = tempGround();
+    let t = 0, half = null;
+    for (let i = 0; i < 400000 && half == null; i++) { step(0.01); t += 0.01; if (tempGround() < start / 2) half = t; }
+    groundE = save.g; airE = save.a; thick = save.t; sunOn = save.s;
+
+    rows.push({
+      'atmosphere': Math.round(th * 100) + '%',
+      'day ground °': +day.groundT.toFixed(2),
+      'day air °':    +day.airT.toFixed(2),
+      'to settle (s)':     day.seconds == null ? '>4000' : +day.seconds.toFixed(1),
+      'night half-life (s)': half == null ? '>4000' : +half.toFixed(1)
+    });
+  }
+  console.log('SUN_POWER', SUN_POWER, '| K_GA', K_GROUND_AIR, '| K_GS', K_GROUND_SPACE,
+              '| K_AS', K_AIR_SPACE, '| C_GROUND', C_GROUND, '| C_AIR_FULL', C_AIR_FULL);
+  console.table(rows);
+  return rows;
+};
+
+/* Does the model conserve what it should? The sun is the only source and space
+   the only sink, so over any interval:
+       (energy now) - (energy then) == (what the sun put in) - (what space took)
+   Any drift here is an integration error, not physics. */
+window.runEnergyAudit = function (seconds) {
+  const secs = seconds || 30;
+  const save = { g: groundE, a: airE };
+  let inSun = 0, outSpace = 0;
+  const before = groundE + airE;
+  const h = 0.01;
+  for (let i = 0; i < secs / h; i++) {
+    step(h);
+    inSun    += flowSunGround * h;
+    outSpace += (flowGroundSpace + flowAirSpace) * h;
+  }
+  const after = groundE + airE;
+  const expected = before + inSun - outSpace;
+  const drift = after - expected;
+  console.table([{
+    seconds: secs,
+    'start': +before.toFixed(3), 'end': +after.toFixed(3),
+    'sun in': +inSun.toFixed(3), 'space out': +outSpace.toFixed(3),
+    'expected end': +expected.toFixed(3),
+    'drift': +drift.toFixed(6),
+    'drift %': +(100 * drift / Math.max(1, after)).toFixed(5)
+  }]);
+  groundE = save.g; airE = save.a;
+  return drift;
+};
+</script>
+</body>
+</html>
