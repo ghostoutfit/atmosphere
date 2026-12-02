@@ -183,12 +183,14 @@ effect: at 0.5, Thin once came out *colder than bare rock*.
 
 | | None | Thin | Medium | Thick |
 | --- | --- | --- | --- | --- |
-| window shut, day ground | 100° | 237° | 240° | 276° |
-| window open, day ground | 100° | 131° | 132° | 142° |
-| window open, reverses at night? | — | no | yes | yes |
+| window shut, day ground | 100° | 200° | 200° | 200° |
+| window open, day ground | 100° | 119° | 119° | 119° |
+| window open, reverses at night? | — | no | no | yes |
 
-Both rows stay monotone. A planet with a leak holds less heat; that is not a bug to
-tune away.
+A planet with a leak holds less heat; that is not a bug to tune away. With the slope
+at 0 the reversal now only reaches **Thick** — the race is unchanged, but the air no
+longer radiates more slowly when thick, so it keeps more of its own advantage and
+Medium falls back on the wrong side of the line.
 
 ### Drawing it behind the air
 
@@ -200,7 +202,43 @@ For this to read, the containers are **fully opaque** — solid objects, not tin
 glass. At 0.88 and 0.9 the arrow showed faintly through both the empty part and the
 fill, which looks like a rendering accident rather than depth.
 
-### The direct pipe is all-or-nothing, and the exhaust carries the gradient
+## Thickness changes TIMING, not temperature — and that is the point
+
+**Two separate effects live here, and only one is earned by the model.**
+
+*Earned: air makes the ground hotter.* At equilibrium the ground must push the whole
+budget through a finite pipe into the air, and a pipe only carries flow when its ends
+differ. Adding air inserts a **resistance in series**, so the upstream end runs hotter
+— 100° bare, 200° with any atmosphere at all. That is a real blanket, honestly
+derived. A blanket makes no heat; it makes your skin run hotter by sitting between you
+and the sink.
+
+*Earned: thicker air is more stable.* Night half-life 7 s → 19 → 25 → 32, purely from
+capacity.
+
+*NOT earned: thicker air is hotter.* That came entirely from `K_AIR_SPACE_SLOPE`, a
+hand-placed assumption that a thicker atmosphere is a longer way out — which is
+optical depth, which is the greenhouse effect wearing different clothes. **This sim
+says it is not doing greenhouse, so it must not smuggle it in through a constant.**
+The slope ships at **0**, and the slider stays only for exploring.
+
+`airContact()` went flat for the same reason. It used to ramp (`min(1, thick × 2.5)`),
+which made the exchange pipe narrower at Thin, so it needed a bigger gap to carry the
+same budget — and the ground came out *hotter at Thin than at Thick*. A thin shell
+still touches the whole ground; what differs between atmospheres is how much the air
+can **hold**, not how well it touches.
+
+With both gone, every atmosphere settles at exactly the same two temperatures:
+
+| | None | Thin | Medium | Thick |
+| --- | --- | --- | --- | --- |
+| ground | 100° | 200° | 200° | 200° |
+| air | — | 100° | 100° | 100° |
+| night half-life | 7 s | 19 s | 25 s | 32 s |
+
+One row moves. That is the sim.
+
+### The direct pipe is all-or-nothing
 
 Blocking used to be gradual — the ground kept radiating directly in proportion to how
 little air there was. That is the softer and arguably truer model, and it was dropped
@@ -209,16 +247,8 @@ width. **"The air intercepts it" is worth being able to watch happen in one step
 the arrow is there at None and gone at Thin, and that single comparison is what the
 notches exist to make.
 
-Closing it that way removed what used to create the warming gradient, so something
-else has to: the exhaust **slows as the blanket thickens**.
-
-    airSpaceK() = K_AIR_SPACE − K_AIR_SPACE_SLOPE × thickness
-
-A thicker atmosphere is a longer way out. Set the slope to 0 in the dev panel and all
-three atmospheres settle at the same temperature, differing only in how long they take
-— which is a useful thing to show a class, and not the default.
-
-Keep `K_AIR_SPACE` below `K_GROUND_SPACE`, or an atmosphere will *cool* the planet.
+Keep `K_AIR_SPACE` at or below `K_GROUND_SPACE`, or an atmosphere will *cool* the
+planet rather than warm it.
 
 ### The ground is warmer than the air in daylight, and that is correct
 
@@ -332,22 +362,16 @@ Per the house rule: batch diagnostics are on `window`, not in the UI.
 
 ### The numbers as shipped
 
-With the window shut (the default):
+With the window shut (the default), the table is the one above: 100 / 200 / 200 / 200
+on the ground, and only the half-life moves.
 
-| atmosphere | day ground | day air | night half-life |
-| --- | --- | --- | --- |
-| None | 100° | — | 7 s |
-| Thin | 237° | 117° | 22 s |
-| Medium | 240° | 140° | 34 s |
-| Thick | 276° | 176° | 54 s |
-
-The None → Thin step is the biggest, and that is the direct pipe closing rather than
-a tuning artefact.
-
-**Thin and Medium are only 3° apart, and that is worth knowing.** The ground sits at
-`tAir × (1 + kas/kGA)`, and at Thin `airContact()` has not yet saturated, so `kGA` is
-smaller there and the gap it needs to carry the budget is *larger* — which very nearly
-cancels Thin's lower air temperature. Widen `Ground ↔ Air` and the two separate again.
+**The whole-planet thermometer FALLS as the atmosphere thickens** — 100 → 148 → 132 →
+124. It is not wrong: the air sits at 100° and the ground at 200°, so adding air drags
+the mass-weighted mean down. But it is the one dial meant to summarise, and it now
+carries a "thicker is colder" signal that nothing else in the sim says. Showing the
+*ground* temperature instead would read 100 / 200 / 200 / 200 and match everything
+else. Left as the combined reading because that is what was asked for; flagged here
+because it is the next thing likely to confuse someone.
 
 ### Everything scales together — these are not four independent sliders
 

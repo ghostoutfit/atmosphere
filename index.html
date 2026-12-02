@@ -257,13 +257,24 @@ let K_AIR_SPACE  = 10;   // AIR -> SPACE, the planet's actual exhaust, running
                          // This is its value for the THINNEST air; see the
                          // slope below.
 
-let K_AIR_SPACE_SLOPE = 4.32;
-                         // ... and the exhaust SLOWS as the blanket thickens:
+let K_AIR_SPACE_SLOPE = 0;
+                         // ... optionally slowing as the blanket thickens:
                          //     rate = K_AIR_SPACE - SLOPE * thickness
-                         // A thicker atmosphere is a longer way out. This is
-                         // what makes each notch warmer than the one below it,
-                         // and it has to, because the direct pipe below is now
-                         // all-or-nothing and no longer provides the gradient.
+                         //
+                         // SHIPPED AT ZERO, DELIBERATELY. A non-zero slope is
+                         // what used to make each notch warmer than the one
+                         // below, and it is NOT something simple energy
+                         // transfer produces -- it is a hand-placed assumption
+                         // that a thicker atmosphere is a longer way out, which
+                         // is optical depth, which is the greenhouse effect
+                         // wearing different clothes. This sim says it is not
+                         // doing greenhouse, so it should not smuggle it in
+                         // through a constant.
+                         //
+                         // At zero the air settles at the SAME temperature for
+                         // every thickness, and thickness changes only how long
+                         // things take. The slider is still here to explore
+                         // with; it just is not the default.
 
 let K_GROUND_SPACE = 10;   // GROUND -> SPACE *directly*, and ONLY on a bare
                          // planet. Any atmosphere at all closes this path
@@ -340,11 +351,17 @@ function groundWindowK() {
   return groundWindow ? GROUND_WINDOW * K_GROUND_SPACE : 0;
 }
 
-/* The exchange pipe scales with thickness too: no air, no contact. But it
-   saturates early (a thin shell still touches the whole ground), so a wisp of
-   atmosphere already conducts well. This keeps the interesting part of the
-   slider in the middle rather than bunched at the top. */
-function airContact(thick) { return Math.min(1, thick * 2.5); }
+/* CONTACT IS ALL OR NOTHING. A thin shell still touches the whole ground, so
+   the exchange pipe is as wide at Thin as at Thick -- what differs between
+   them is how much the air can HOLD, not how well it touches.
+
+   It used to ramp (min(1, thick * 2.5)), and that ramp was the last thing
+   making thickness affect a temperature rather than a timing: at Thin the pipe
+   was narrower, so it needed a bigger gap to carry the same budget, and the
+   ground came out HOTTER at Thin than at Thick. With the ramp gone, every
+   atmosphere settles at exactly the same two temperatures and differs only in
+   how long it takes to get there -- which is the whole claim this sim makes. */
+function airContact(thick) { return thick > 0 ? 1 : 0; }
 
 /* ---------------------------------------------------------------------------
    STATE
@@ -568,7 +585,7 @@ const AIRSPACE_X = 840;
    the Sun or the exhaust and this moves, or fillFrac clamps and the fills
    really are pinned -- which is exactly what happened at 120 when the Sun went
    to 1000: Thick settled at 131.6 and sat flat against the ceiling. */
-const T_SCALE = 340;
+const T_SCALE = 260;
 
 /* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
    down a hand-picked ramp that took three tries to keep out of green. It is
