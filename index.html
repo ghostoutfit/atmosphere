@@ -107,6 +107,35 @@
 
   .hint { color: var(--dim); font-size: 11px; margin-top: 10px; text-align: center; }
 
+  /* Fixed width so ticking it never shifts the divider to its left. */
+  .chk {
+    display: flex; align-items: center; gap: 9px;
+    width: 196px; flex: 0 0 196px;
+    font-size: 11px; line-height: 1.35; color: var(--dim);
+    letter-spacing: 0.04em; text-transform: uppercase;
+    cursor: pointer; user-select: none;
+  }
+  .chk input {
+    appearance: none; -webkit-appearance: none;
+    width: 20px; height: 20px; flex: 0 0 20px; margin: 0;
+    border-radius: 6px;
+    border: 2px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.05);
+    cursor: pointer; position: relative;
+  }
+  .chk input:checked {
+    background: var(--air);
+    border-color: var(--air);
+    box-shadow: 0 0 10px rgba(111,211,255,0.5);
+  }
+  .chk input:checked::after {
+    content: ''; position: absolute;
+    left: 5px; top: 1px; width: 5px; height: 10px;
+    border: solid #0b1026; border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+  }
+  .chk input:checked + span { color: var(--ink); }
+
   /* ---- dev panel ---- */
   #dev {
     display: none;
@@ -152,6 +181,11 @@
       </div>
     </div>
     <div class="spacer"></div>
+    <div class="divider"></div>
+    <label class="chk" for="windowChk">
+      <input type="checkbox" id="windowChk">
+      <span>Ground can radiate<br>past the air</span>
+    </label>
   </div>
 
   <div id="dev">
@@ -248,7 +282,7 @@ let K_GROUND_SPACE = 17.9; // GROUND -> SPACE *directly*, and ONLY on a bare
 
 let C_GROUND = 100;      // fixed. The ground is the ground.
 
-let C_AIR_FULL = 200;    // the air's capacity AT FULL THICKNESS. The slider
+let C_AIR_FULL = 320;    // the air's capacity AT FULL THICKNESS. The slider
                          // scales this linearly, so "more atmosphere" means a
                          // literally bigger bucket -- and that, not any trick
                          // with radiation, is where the stability comes from.
@@ -258,6 +292,52 @@ let C_AIR_FULL = 200;    // the air's capacity AT FULL THICKNESS. The slider
    to an extreme cannot make the planet's only exit close entirely. */
 function airSpaceK() {
   return Math.max(0.6, K_AIR_SPACE - K_AIR_SPACE_SLOPE * thick);
+}
+
+/* ---------------------------------------------------------------------------
+   THE WINDOW -- a second, narrow way out of the ground that stays open even
+   with air above it, and the UI toggle that opens it.
+
+   WHY IT EXISTS. With it shut, the ground's only exit is the air, and a body
+   whose only exit is into another body cannot get colder than it:
+
+       dTg/dt = -(k/Cg)(Tg - Ta)
+
+   At the instant Tg == Ta the ground's rate of change is exactly zero while
+   the air is still losing to space, so the air falls away beneath it. They
+   touch and never cross, which means the ground/air arrow can never reverse
+   and THE AIR NEVER WARMS THE GROUND AT NIGHT. In reality it does, and the
+   mechanism is exactly this window.
+
+   WHY IT IS A TOGGLE RATHER THAN ALWAYS ON. Opening it costs the clean rule
+   that there is one way out of the ground, and it costs daytime warmth -- an
+   open window is a planet that holds less. Both readings are worth having, so
+   the switch is in the UI next to the atmosphere rather than buried in dev.
+
+   WHY 0.34. The reversal happens only where the ground can cool FASTER than
+   the air, per unit of what each can hold:
+
+       GROUND_WINDOW * K_GROUND_SPACE / C_GROUND  >  airSpaceK() / capAir()
+
+   A thick atmosphere holds a lot and loses slowly, so it wins that comparison
+   easily; a thin one has little capacity and sheds heat fast, so it cannot.
+   The thresholds that bracket the choice are measured, not guessed: Thick
+   needs 0.152, Medium needs 0.279, and Thin would need 0.661, which is out of
+   reach. So anything in 0.28 .. 0.66 reverses at Medium and Thick but not at
+   Thin -- the honest version of the lesson: a thick blanket gives warmth back
+   overnight and a thin one has none to give.
+
+   0.34 rather than the low end of that band because at 0.30 Medium only just
+   crossed, by 0.11 degrees, and an arrow that flips by a hair and then sits
+   there nearly idle does not read as a reversal at all. High in the band is
+   worse: the window swamps the greenhouse effect, and at 0.5 a Thin
+   atmosphere came out COLDER than bare rock again. */
+let groundWindow = false;        // the toggle; off is the one-arrow model
+let GROUND_WINDOW = 0.34;        // fraction of K_GROUND_SPACE still open
+
+function groundWindowK() {
+  if (thick <= 0) return K_GROUND_SPACE;          // bare: wide open
+  return groundWindow ? GROUND_WINDOW * K_GROUND_SPACE : 0;
 }
 
 /* The exchange pipe scales with thickness too: no air, no contact. But it
@@ -319,11 +399,10 @@ function step(dt) {
     // settle level: the pipe shuts itself off the moment the heights match.
     const ga = kGA * (tG - tA);
 
-    // GROUND -> SPACE, direct, and ONLY on a bare planet. The two exits are
-    // exclusive: either the ground radiates straight out, or there is air and
-    // every joule goes the long way.
+    // GROUND -> SPACE, direct. Wide open on a bare planet; otherwise only the
+    // window, which is shut unless the toggle opens it.
     const bare = thick <= 0;
-    const gs = bare ? K_GROUND_SPACE * tG : 0;
+    const gs = groundWindowK() * tG;
 
     // AIR -> SPACE, always, and proportional to how warm the air is.
     const as = bare ? 0 : airSpaceK() * tA;
@@ -373,9 +452,18 @@ const THICKNESS_NOTCHES = [
 function steadyState() {
   if (!sunOn) return null;
   if (thick <= 0) return { g: (SUN_POWER / K_GROUND_SPACE) * C_GROUND, a: 0 };
-  const tA = SUN_POWER / airSpaceK();
+
+  const kas = airSpaceK();
   const kGA = K_GROUND_AIR * airContact(thick);
-  const tG = tA + SUN_POWER / kGA;
+  const w   = groundWindowK();
+
+  /* The air's own balance says everything it receives it re-radiates, so the
+     exchange pipe carries exactly what the air loses:   ga = kas * tAir.
+     That fixes the gap:                                 tG  = tA + ga / kGA.
+     The ground's balance then has one unknown left:
+         SUN = ga + w*tG = tA * (kas + w + w*kas/kGA)                       */
+  const tA = SUN_POWER / (kas + w + w * kas / kGA);
+  const tG = tA + (kas * tA) / kGA;
   return { g: tG * C_GROUND, a: tA * capAir() };
 }
 
@@ -392,6 +480,12 @@ function steadyState() {
 function setThickness(next) {
   const tAprev = thick > 0 ? tempAir() : 0;
   thick = next;
+
+  /* THE GRAPH STARTS OVER. What came before is a different planet's history,
+     and leaving it on screen invites reading the step between them as
+     something that happened rather than as a change of subject. */
+  history.length = 0;
+  histAccum = 0;
 
   const eq = steadyState();
   if (eq) { groundE = eq.g; airE = eq.a; return; }
@@ -452,9 +546,14 @@ const SCENE = {
   graphB:      950
 };
 
-/* Energy leaving the ground upward always uses this column, whether it stops at
-   the air or carries on to space. */
-const OUT_X = 600;
+/* The three columns energy leaves by. OUT_X is the ground's main exit -- into
+   the air when there is air, all the way to space when there is not. DIRECT_X
+   is the window, which only appears when the toggle is on AND there is air for
+   it to pass behind; on a bare planet there is nothing to pass behind and the
+   route is just OUT_X. */
+const OUT_X      = 500;
+const DIRECT_X   = 690;
+const AIRSPACE_X = 840;
 
 /* Full fill. The hottest the model reaches is 81 (full atmosphere, sun on), so
    a container never overflows. This is a drawing constant now, not an axis. */
@@ -480,8 +579,16 @@ const T_SCALE = 90;
    and red has not yet risen, so keep blue dominant all the way to the midpoint
    -- periwinkle, not cyan. */
 
-const FILL_COLOR  = 'rgba(224,232,250,0.9)';
+/* FULLY OPAQUE, both of them. The containers are solid objects, not tinted
+   glass, because they have to OCCLUDE: the ground's direct route to space
+   passes BEHIND the air when the window is open, and "behind" only reads if
+   the thing in front actually hides it. At 0.88 and 0.9 the arrow showed
+   faintly through both the empty part and the fill, which looks like a
+   rendering accident rather than depth. */
+const FILL_COLOR  = 'rgb(224,232,250)';
+const BOX_BACK    = 'rgb(13,19,44)';
 const SHELL_COLOR = 'rgba(255,255,255,0.4)';
+const THERM_FLUID = 'rgb(230,52,40)';
 
 const OUT_COLOR = 'rgba(130,226,255,0.95)';
 
@@ -732,7 +839,7 @@ function draw() {
     if (h < 3) return;
     const r = Math.min(20, h / 2);
     roundRect(x, y, w, h, r);
-    ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
+    ctx.fillStyle = BOX_BACK; ctx.fill();
     ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
 
     const fh = h * fillFrac(t);
@@ -753,6 +860,15 @@ function draw() {
        the fill line crosses the middle at some point in every run -- there is
        no one colour that works on both. */
     label(name, x + 4, y - 20, 24, 'rgba(170,182,220,0.85)', 'left');
+  }
+
+  /* ---------- the direct route, drawn BEHIND the air ----------
+     Drawn before the containers so the air box covers it where they overlap.
+     The route goes from the ground straight up to space whether or not there
+     is air in the way; when there is, it disappears into the atmosphere and
+     comes out above it, which is the whole claim the window is making. */
+  if (hasAir && flowGroundSpace > 0) {
+    arrow([[DIRECT_X, gTop - 6], [DIRECT_X, SCENE.skyY]], flowGroundSpace, OUT_COLOR);
   }
 
   if (hasAir) container(L, aTop, wBox, aH, tA, 'AIR');
@@ -782,7 +898,7 @@ function draw() {
 
   // AIR -> SPACE, straight up out of the top of the atmosphere.
   if (hasAir) {
-    arrow([[OUT_X + 190, aTop - 6], [OUT_X + 190, SCENE.skyY]], flowAirSpace, 'rgba(165,180,255,0.95)');
+    arrow([[AIRSPACE_X, aTop - 6], [AIRSPACE_X, SCENE.skyY]], flowAirSpace, 'rgba(165,180,255,0.95)');
   }
 
   drawThermometer();
@@ -813,12 +929,16 @@ function drawThermometer() {
   ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
   ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
 
-  // mercury: the bulb is always full, the column reads the temperature
+  /* Mercury is RED, and it is the one coloured thing left on the stage. The
+     containers gave up colour because they were already saying temperature
+     with height; a thermometer says it with height ALONE, so the colour is
+     free -- and red is what a thermometer is, which saves the label. The bulb
+     is always full; the column does the reading. */
   const colTop = tubeBot - (tubeBot - (top + tubeW / 2)) * f;
   ctx.beginPath(); ctx.arc(x, by, r - 7, 0, 6.2832);
-  ctx.fillStyle = FILL_COLOR; ctx.fill();
+  ctx.fillStyle = THERM_FLUID; ctx.fill();
   roundRect(x - tubeW / 2 + 7, colTop, tubeW - 14, tubeBot - colTop + 10, (tubeW - 14) / 2);
-  ctx.fillStyle = FILL_COLOR; ctx.fill();
+  ctx.fillStyle = THERM_FLUID; ctx.fill();
   ctx.restore();
 
   // ticks, unnumbered: this is a reading to compare, not one to look up
@@ -934,6 +1054,16 @@ function applyNotch() {
 }
 thickEl.addEventListener('input', applyNotch);
 applyNotch();
+
+/* Opening or shutting the window is as much a change of planet as changing the
+   atmosphere, so it lands on the new steady state and clears the graph the
+   same way a notch does. */
+const windowChk = document.getElementById('windowChk');
+windowChk.addEventListener('change', () => {
+  groundWindow = windowChk.checked;
+  setThickness(thick);
+});
+windowChk.checked = groundWindow;
 
 /* The warming/cooling chip is gone. The arrows already say it -- in is wider
    than out, or it is not -- and a word that repeats the picture is one more

@@ -121,23 +121,63 @@ the units cancel the same way everywhere.
   have been. Energy leaving the ground upward is one idea, and the only question a
   notch asks is what it runs into.
 
-### Known consequence: the ground↔air arrow never reverses
+## The window, and why the night-time reversal needs it
 
-`arrow()` reverses on a negative rate, and the mechanism works — it flipped in the
-build that still had gradual blocking. It cannot flip now, and that is structural
-rather than a bug:
+With the direct path shut, the ground's only exit is the air, and **a body whose only
+exit is into another body cannot get colder than it**:
 
     dTg/dt = −(k/Cg)(Tg − Ta)
 
 At the instant `Tg == Ta` the ground's rate of change is exactly zero while the air is
-still losing to space, so the air falls away beneath it. **A body whose only exit is
-into another body cannot get colder than it.** Measured over 600 s of night at every
-notch, `min(Tg − Ta)` is exactly 0 and never negative.
+still losing to space, so the air falls away beneath it. They touch and never cross.
+Measured over 600 s of night at every notch, `min(Tg − Ta)` is exactly 0. So the
+ground↔air arrow can never reverse and **the air never warms the ground at night** —
+which it does in reality, by exactly the mechanism this model had closed.
 
-In reality the ground *does* fall below the air overnight, and the mechanism is
-precisely the direct ground→space path this model closes. Restoring the reversal means
-re-opening that path at every atmosphere — and then its arrow has to be drawn, which
-is the instruction this chapter's first bullet records.
+So there is a **UI toggle**: *Ground can radiate past the air*. It opens a second,
+narrow route out of the ground that stays open with air above it. It is in the UI
+rather than in dev because both readings are worth teaching, and it defaults **off**,
+which is the one-arrow model.
+
+### The reversal is a capacity race, and that is the lesson
+
+It happens only where the ground can cool faster than the air, per unit of what each
+can hold:
+
+    GROUND_WINDOW × K_GROUND_SPACE / C_GROUND  >  airSpaceK() / capAir()
+
+A thick atmosphere holds a lot and sheds it slowly, so it wins that comparison easily;
+a thin one has little capacity and loses fast, so it cannot. The thresholds are
+measured: **Thick needs 0.152, Medium needs 0.279, Thin would need 0.661** — out of
+reach. Anything in 0.28–0.66 therefore reverses at Medium and Thick but not at Thin,
+which is the honest version of the lesson: *a thick blanket gives warmth back
+overnight and a thin one has none to give.*
+
+`GROUND_WINDOW` is **0.34**, not the low end of that band: at 0.30 Medium only just
+crossed, by 0.11°, and an arrow that flips by a hair and then sits nearly idle does
+not read as a reversal. High in the band is worse — the window swamps the greenhouse
+effect, and at 0.5 a Thin atmosphere came out *colder than bare rock* again.
+
+### Opening the window costs daytime warmth, and it should
+
+| | None | Thin | Medium | Thick |
+| --- | --- | --- | --- | --- |
+| window shut, day ground | 35° | 62° | 69° | 82° |
+| window open, day ground | 35° | 39° | 41° | 46° |
+| window open, reverses at night? | — | no | yes | yes |
+
+Both rows stay monotone. A planet with a leak holds less heat; that is not a bug to
+tune away.
+
+### Drawing it behind the air
+
+The direct route is drawn **before the containers**, so the air box covers it where
+they overlap: it leaves the ground, vanishes into the atmosphere, and re-emerges above
+it. That is the whole claim the window makes, in one picture.
+
+For this to read, the containers are **fully opaque** — solid objects, not tinted
+glass. At 0.88 and 0.9 the arrow showed faintly through both the empty part and the
+fill, which looks like a rendering accident rather than depth.
 
 ### The direct pipe is all-or-nothing, and the exhaust carries the gradient
 
@@ -211,7 +251,17 @@ the buffer starts dropping its oldest sample. Anchoring it to the right instead 
 the panel empty for the first minute and a half. `HIST_SPAN` is 90 s because a night's
 half-life is around 15 s — a longer window squashes the one shape worth looking at.
 
+**The graph clears whenever the planet changes** — a notch, or the window toggle.
+What came before is a different planet's history, and leaving it on screen invites
+reading the step between them as something that happened rather than as a change of
+subject.
+
 **Neither has numbers on it**, for the reason the containers don't.
+
+**The thermometer's fluid is red, and it is the only coloured thing left** on the
+stage. The containers gave up colour because they were already saying temperature
+with height; a thermometer says it with height *alone*, so the colour is free — and
+red is what a thermometer is, which saves a label.
 
 ## The containers are half as thick, but the gap between them is not
 
@@ -261,12 +311,14 @@ Per the house rule: batch diagnostics are on `window`, not in the UI.
 
 ### The numbers as shipped
 
+With the window shut (the default):
+
 | atmosphere | day ground | day air | night half-life |
 | --- | --- | --- | --- |
 | None | 35° | — | 3.9 s |
-| Thin | 62° | 49° | 9.7 s |
-| Medium | 69° | 59° | 14.6 s |
-| Thick | 82° | 72° | 22.4 s |
+| Thin | 62° | 49° | 12.1 s |
+| Medium | 69° | 59° | 20.8 s |
+| Thick | 82° | 72° | 33.8 s |
 
 The None → Thin step is the biggest, and that is the direct pipe closing rather than
 a tuning artefact. The three atmospheres then spread more gently.
