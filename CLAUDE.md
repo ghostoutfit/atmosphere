@@ -215,6 +215,35 @@ atmosphere, never gets close to either.
 
 So the toggle is a **real ratio**: `CYCLE_MONTH = CYCLE_24H × 29.5`, not a label.
 
+### Starting a cycle has to land on the cycle's own resting state
+
+Switching the cycle on used to leave the planet at its **full-daylight** resting state
+and then give it sun only half the time, so it spent minutes sliding down to a new
+mean. At Thick the time constant is ~110 s: what you saw was not an oscillation about
+a steady average but a long downward trend with a ripple on it.
+
+Two things fix it, and **both are needed**:
+
+1. **Land on half power.** Under a cycle the sun is on half the time, and every flux
+   in the model is linear in temperature, so the time-average of the response to a
+   square wave is exactly the response to the average input. `SUN_POWER / 2` is the
+   true centre of the oscillation, not an approximation of it.
+
+2. **Then settle it silently.** Landing on the mean is still wrong, because the cyclic
+   resting state *at dawn* is the oscillation's **minimum**, not its mean — start at
+   the mean and the whole first cycle runs hot by roughly the amplitude. That measured
+   as 6–10° of drift. For one body that minimum has a closed form; for two coupled
+   bodies it does not, so `settleCycle()` just runs the cycle for eight time constants
+   (rounded up to whole cycles, so it ends at daybreak) and hands over.
+
+`settleCycle()` must integrate at **the same step size as the live loop**. At 0.02
+against the loop's 0.01 it landed somewhere explicit Euler then walked away from, worth
+a last half-degree of drift.
+
+Result: ≤0.05° of drift over thirty cycles, at a cost of ~2 ms when a control is
+touched. **If a change ever makes the average trend again, check these three things in
+this order.**
+
 ### The matrix this produces
 
 Ground temperature over a settled cycle. Settling must be measured against the

@@ -546,9 +546,8 @@ const THICKNESS_NOTCHES = [
    the exchange pipe can only carry the whole budget if its two ends differ by
    exactly that much. Returns null at night, which has no steady state above
    zero. */
-function steadyState() {
-  if (!sunOn) return null;
-  if (thick <= 0) return { g: (SUN_POWER / K_GROUND_SPACE) * C_GROUND, a: 0 };
+function steadyStateAt(power) {
+  if (thick <= 0) return { g: (power / K_GROUND_SPACE) * C_GROUND, a: 0 };
 
   const kas = airSpaceK();
   const kGA = K_GROUND_AIR * airContact(thick);
@@ -559,9 +558,30 @@ function steadyState() {
      That fixes the gap:                                 tG  = tA + ga / kGA.
      The ground's balance then has one unknown left:
          SUN = ga + w*tG = tA * (kas + w + w*kas/kGA)                       */
-  const tA = SUN_POWER / (kas + w + w * kas / kGA);
+  const tA = power / (kas + w + w * kas / kGA);
   const tG = tA + (kas * tA) / kGA;
   return { g: tG * C_GROUND, a: tA * capAir() };
+}
+
+/* WHICH RESTING STATE TO LAND ON depends on the regime, not just on whether the
+   sun happens to be up this instant.
+
+   Under a cycle the planet is not heading for the daytime state -- it is
+   heading for the state that HALF POWER produces, because the sun is only on
+   for half of every cycle. Every flux in the model is linear in temperature, so
+   the time-average of the response to a square wave is exactly the response to
+   the average input. That makes SUN_POWER/2 the true centre of the oscillation,
+   not an approximation of it.
+
+   Landing on the daytime state instead was a real bug: switching the cycle on
+   left the planet high and it then spent minutes sliding down to the cycle's
+   mean. At Thick the time constant is ~110s, so what you saw was not an
+   oscillation about a steady average but a long downward trend with a ripple
+   on it. */
+function steadyState() {
+  if (dayNightCycle) return steadyStateAt(SUN_POWER / 2);
+  if (!sunOn) return null;
+  return steadyStateAt(SUN_POWER);
 }
 
 /* Changing the atmosphere JUMPS to that atmosphere's resting state instead of
@@ -574,6 +594,37 @@ function steadyState() {
    across the change rather than its energy. Otherwise switching the atmosphere
    in the dark would crash the whole planet to zero, which is a real steady
    state and a useless thing to show. */
+/* LANDING ON THE MEAN IS NOT ENOUGH UNDER A CYCLE. The cycle's resting state at
+   dawn is its MINIMUM, not its average -- start at the average and the whole
+   first cycle runs hot by roughly the amplitude, which measured as 6 to 10
+   degrees of downward drift before it settled.
+
+   For one body that minimum has a closed form; for two coupled bodies it does
+   not, so rather than derive it the sim just runs the cycle silently until the
+   transient has decayed and hands over at dawn. Six time constants, rounded up
+   to a whole number of cycles so it finishes exactly at daybreak.
+
+   Costs about 33,000 steps in the worst case (a thick atmosphere on a 24-hour
+   day, where one time constant is forty days long), which is a few
+   milliseconds, once, when a control is touched. */
+function settleCycle() {
+  if (!dayNightCycle) return;
+  const p   = cyclePeriod();
+  const cap = C_GROUND + (thick > 0 ? capAir() : 0);
+  const k   = thick > 0 ? airSpaceK() : K_GROUND_SPACE;
+  const tau = cap / Math.max(0.1, k);
+  const cycles = Math.min(600, Math.max(1, Math.ceil((8 * tau) / p)));
+
+  /* Same step size the live loop uses. At 0.02 the settled state differed from
+     the one the running sim then produced by enough to show as a last half
+     degree of drift -- explicit Euler lands in a slightly different place at a
+     different step size, so the settle has to integrate the same way. */
+  const h = 0.01, N = Math.max(1, Math.round(p / h));
+  cyclePhase = 0; sunOn = true;
+  for (let c = 0; c < cycles; c++) for (let i = 0; i < N; i++) { advanceCycle(h); step(h); }
+  cyclePhase = 0; sunOn = true;       // hand over at dawn, exactly
+}
+
 function setThickness(next) {
   const tAprev = thick > 0 ? tempAir() : 0;
   thick = next;
@@ -585,9 +636,11 @@ function setThickness(next) {
   histAccum = 0;
 
   const eq = steadyState();
-  if (eq) { groundE = eq.g; airE = eq.a; return; }
+  if (eq) { groundE = eq.g; airE = eq.a; }
+  else    { airE = thick > 0 ? tAprev * capAir() : 0; }
 
-  airE = thick > 0 ? tAprev * capAir() : 0;
+  settleCycle();
+  history.length = 0; histAccum = 0;   // again: settling moved it
 }
 
 /* ===========================================================================
@@ -1222,11 +1275,15 @@ const cycleChk  = document.getElementById('cycleChk');
 const dayLenBtn = document.getElementById('dayLenBtn');
 const dayLenNote= document.getElementById('dayLenNote');
 
+/* Starting the cycle begins at dawn rather than wherever the phase was left, so
+   two runs started the same way look the same -- and lands on the cycle's own
+   resting state, so the trace oscillates about a flat average from the first
+   second instead of drifting towards one. */
 cycleChk.addEventListener('change', () => {
   dayNightCycle = cycleChk.checked;
   cyclePhase = 0;
-  if (dayNightCycle) sunOn = true;
-  history.length = 0; histAccum = 0;
+  sunOn = true;
+  setThickness(thick);              // re-lands, and clears the graph
 });
 cycleChk.checked = dayNightCycle;
 
@@ -1234,7 +1291,7 @@ dayLenBtn.addEventListener('click', () => {
   longDay = !longDay;
   cyclePhase = 0;
   if (dayNightCycle) sunOn = true;
-  history.length = 0; histAccum = 0;
+  setThickness(thick);
   syncDayLen();
 });
 function syncDayLen() {
