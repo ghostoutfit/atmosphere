@@ -62,7 +62,7 @@
     color: #2a1d00;
     background: var(--sun);
     border: none; border-radius: 999px;
-    padding: 10px 0; width: 150px;          /* widest state: "SUN IS OFF" */
+    padding: 10px 0; width: 232px;   /* widest state: "SWITCH TO NIGHTTIME" */
     text-align: center; white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 18px rgba(255,211,77,0.55);
@@ -239,10 +239,10 @@
    of a pipe and the units all cancel the same way. Dev sliders write these.
    ------------------------------------------------------------------------ */
 
-let SUN_POWER   = 625;   // energy/second the Sun puts into the Ground. Not per
+let SUN_POWER   = 1000;  // energy/second the Sun puts into the Ground. Not per
                          // degree -- a star does not care how warm you are.
 
-let K_GROUND_AIR = 60;   // GROUND <-> AIR. The only two-way pipe, and the only
+let K_GROUND_AIR = 10;   // GROUND <-> AIR. The only two-way pipe, and the only
                          // one that can run backwards: at night the air is the
                          // warmer of the two and it hands energy back down.
                          // Wide, so the two buckets track each other closely --
@@ -252,12 +252,12 @@ let K_GROUND_AIR = 60;   // GROUND <-> AIR. The only two-way pipe, and the only
                          // ends differ. The levels meet exactly at night, when
                          // there is nothing left to carry.
 
-let K_AIR_SPACE  = 14.6; // AIR -> SPACE, the planet's actual exhaust, running
+let K_AIR_SPACE  = 10;   // AIR -> SPACE, the planet's actual exhaust, running
                          // day and night, which is why nothing runs away.
                          // This is its value for the THINNEST air; see the
                          // slope below.
 
-let K_AIR_SPACE_SLOPE = 5.9;
+let K_AIR_SPACE_SLOPE = 4.32;
                          // ... and the exhaust SLOWS as the blanket thickens:
                          //     rate = K_AIR_SPACE - SLOPE * thickness
                          // A thicker atmosphere is a longer way out. This is
@@ -265,7 +265,7 @@ let K_AIR_SPACE_SLOPE = 5.9;
                          // and it has to, because the direct pipe below is now
                          // all-or-nothing and no longer provides the gradient.
 
-let K_GROUND_SPACE = 17.9; // GROUND -> SPACE *directly*, and ONLY on a bare
+let K_GROUND_SPACE = 10;   // GROUND -> SPACE *directly*, and ONLY on a bare
                          // planet. Any atmosphere at all closes this path
                          // completely -- it does not narrow it.
                          //
@@ -530,8 +530,8 @@ const SCENE = {
   groundTop:   830,
   groundBot:   950,
   sunX:        150,
-  sunY:        190,
-  sunR:         72,
+  sunY:        170,     // lifted to make room below: the rays reach 36px past
+  sunR:         72,     // the disc, and the label has to clear THEM, not it
 
   skyY:        140,     // where an arrow to space ends
 
@@ -563,9 +563,12 @@ const AIRSPACE_X = 840;
    clipping. At 120 the same state sits at 69% and the thermometer at 62%, so
    there is visibly somewhere left to go.
 
-   Raise SUN_POWER or drop the exhaust rates far enough in dev and the model
-   CAN exceed this; fillFrac clamps, and then the fills really are pinned. */
-const T_SCALE = 120;
+   IT IS NOT INDEPENDENT. It has to sit above the hottest state the constants
+   produce, and that state is roughly SUN_POWER / (K_AIR_SPACE - SLOPE). Change
+   the Sun or the exhaust and this moves, or fillFrac clamps and the fills
+   really are pinned -- which is exactly what happened at 120 when the Sun went
+   to 1000: Thick settled at 131.6 and sat flat against the ceiling. */
+const T_SCALE = 340;
 
 /* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
    down a hand-picked ramp that took three tries to keep out of green. It is
@@ -671,7 +674,7 @@ const STARS = [];
 
 const ARROW_MIN = 3;      // a path carrying almost nothing
 const ARROW_MAX = 78;     // the Sun at full power, the largest rate here
-const ARROW_PER_UNIT = 0.115;   // px of width per unit of energy/second
+const ARROW_PER_UNIT = 0.0714;  // px of width per unit of energy/second
 
 /* EVERY RATE HERE IS A TEMPERATURE TIMES A CONSTANT, except the Sun's, so the
    arrows narrow as things cool and that is the point:
@@ -691,10 +694,13 @@ const ARROW_PER_UNIT = 0.115;   // px of width per unit of energy/second
 
    THE CAP IS NOT SUPPOSED TO BE REACHED. Width stops being the rate the moment
    two different flows draw the same number of pixels, so ARROW_MAX must sit
-   above everything the model can produce. It clips above 652; the largest flow
-   in any of the eight configurations -- including the sun coming up on a frozen
-   planet -- is the Sun's own 625. Raise SUN_POWER past 652 on the dev slider
-   and the arrows start lying. */
+   above everything the model can produce -- and the largest flow the model can
+   produce is SUN_POWER, because at rest every joule the Sun delivers is leaving
+   again through one pipe or another.
+
+   So ARROW_PER_UNIT is pinned to SUN_POWER, not chosen freely: it clips above
+   1050 against a Sun of 1000, which is 5% of headroom for transients. Change
+   SUN_POWER and this has to move with it or the arrows start lying. */
 function arrowWidth(rate) {
   return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
 }
@@ -852,6 +858,13 @@ function draw() {
     ctx.restore();
   }
 
+  /* The state is named where it happens, in the sun's corner, whether or not
+     there is a sun there to name. It sits between the disc and the start of
+     the sun's arrow -- the one gap in that column wide enough for it. */
+  label(sunOn ? 'DAYTIME' : 'NIGHTTIME',
+        SCENE.sunX, SCENE.sunY + SCENE.sunR + 38, 30,
+        sunOn ? '#ffd34d' : 'rgba(150,163,205,0.85)');
+
   /* ---------- a container ----------
      Size is how much it holds; fill level is how warm it is. The fill is flat
      and neutral: a sloshing surface said "liquid", and colour used to track
@@ -899,7 +912,7 @@ function draw() {
   /* ---------- the arrows ---------- */
 
   // SUN -> GROUND. Down the outside, then in through the ground's left face.
-  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 56],
+  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 86],
          [SCENE.sunX, (gTop + gBot) / 2],
          [L + 2,      (gTop + gBot) / 2]],
         flowSunGround, 'rgba(255,200,64,0.95)');
@@ -1062,8 +1075,12 @@ sunBtn.addEventListener('click', () => {
   sunOn = !sunOn;
   syncSunBtn();
 });
+/* The button says what pressing it DOES, not what is currently true -- the
+   stage already says that, beside the sun. A control labelled with the state
+   it is in has to be read twice: once to see where you are, once to work out
+   that pressing it takes you somewhere else. */
 function syncSunBtn() {
-  sunBtn.textContent = sunOn ? 'DAYTIME' : 'NIGHTTIME';
+  sunBtn.textContent = sunOn ? 'SWITCH TO NIGHTTIME' : 'SWITCH TO DAYTIME';
   sunBtn.classList.toggle('off', !sunOn);
 }
 syncSunBtn();

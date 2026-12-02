@@ -99,14 +99,15 @@ that is the point:
 
 **The range is deliberately huge** (3px to 78px). An earlier pass ran 7–34px, which
 made a tenfold drop in flow a threefold change in width — true, and nearly invisible.
-Watching a bare planet cool from 35° to 6°, the arrow went 34px → 11px and read as
-"still going". The same cooling now runs 75px → 15px and reads as the thing shutting
-off, which is what it is.
+Watching a bare planet cool, the arrow went 34px → 11px and read as "still going". The
+same cooling now runs 75px → 15px and reads as the thing shutting off, which is what
+it is.
 
-**The cap must never be reached.** Width stops being the rate the moment two different
-flows draw the same pixels. It clips above 652; the largest flow in any of the eight
-configurations — including sunrise on a frozen planet — is the Sun's own 625. Raise
-`SUN_POWER` past 652 in dev and the arrows start lying.
+**The cap must never be reached**, so `ARROW_PER_UNIT` is not chosen freely — it is
+pinned to `SUN_POWER`. Width stops being the rate the moment two different flows draw
+the same pixels, and the largest flow the model can produce *is* `SUN_POWER`, because
+at rest every joule the Sun delivers is leaving again through one pipe or another. It
+currently clips above 1050 against a Sun of 1000.
 
 `ELBOW_R` is a *centreline* radius, so it has to clear half the widest shaft: at 26 a
 78px arrow had a negative inner-edge radius and folded in on itself.
@@ -167,23 +168,23 @@ can hold:
     GROUND_WINDOW × K_GROUND_SPACE / C_GROUND  >  airSpaceK() / capAir()
 
 A thick atmosphere holds a lot and sheds it slowly, so it wins that comparison easily;
-a thin one has little capacity and loses fast, so it cannot. The thresholds are
-measured: **Thick needs 0.152, Medium needs 0.279, Thin would need 0.661** — out of
-reach. Anything in 0.28–0.66 therefore reverses at Medium and Thick but not at Thin,
-which is the honest version of the lesson: *a thick blanket gives warmth back
-overnight and a thin one has none to give.*
+a thin one has little capacity and loses fast, so it cannot. At the shipped constants
+`GROUND_WINDOW` of **0.34** reverses at Medium and Thick but not at Thin, which is the
+honest version of the lesson: *a thick blanket gives warmth back overnight and a thin
+one has none to give.*
 
-`GROUND_WINDOW` is **0.34**, not the low end of that band: at 0.30 Medium only just
-crossed, by 0.11°, and an arrow that flips by a hair and then sits nearly idle does
-not read as a reversal. High in the band is worse — the window swamps the greenhouse
-effect, and at 0.5 a Thin atmosphere came out *colder than bare rock* again.
+The band is narrow at both ends and **the thresholds move whenever the rates do**, so
+re-measure after any retune. Too low and the crossing is a hair — at one setting
+Medium crossed by 0.11°, and an arrow that flips by that much and then sits nearly
+idle does not read as a reversal at all. Too high and the window swamps the greenhouse
+effect: at 0.5, Thin once came out *colder than bare rock*.
 
 ### Opening the window costs daytime warmth, and it should
 
 | | None | Thin | Medium | Thick |
 | --- | --- | --- | --- | --- |
-| window shut, day ground | 35° | 62° | 69° | 82° |
-| window open, day ground | 35° | 39° | 41° | 46° |
+| window shut, day ground | 100° | 237° | 240° | 276° |
+| window open, day ground | 100° | 131° | 132° | 142° |
 | window open, reverses at night? | — | no | yes | yes |
 
 Both rows stay monotone. A planet with a leak holds less heat; that is not a bug to
@@ -335,27 +336,49 @@ With the window shut (the default):
 
 | atmosphere | day ground | day air | night half-life |
 | --- | --- | --- | --- |
-| None | 35° | — | 3.9 s |
-| Thin | 62° | 49° | 12.1 s |
-| Medium | 69° | 59° | 20.8 s |
-| Thick | 82° | 72° | 33.8 s |
+| None | 100° | — | 7 s |
+| Thin | 237° | 117° | 22 s |
+| Medium | 240° | 140° | 34 s |
+| Thick | 276° | 176° | 54 s |
 
 The None → Thin step is the biggest, and that is the direct pipe closing rather than
-a tuning artefact. The three atmospheres then spread more gently.
+a tuning artefact.
+
+**Thin and Medium are only 3° apart, and that is worth knowing.** The ground sits at
+`tAir × (1 + kas/kGA)`, and at Thin `airContact()` has not yet saturated, so `kGA` is
+smaller there and the gap it needs to carry the budget is *larger* — which very nearly
+cancels Thin's lower air temperature. Widen `Ground ↔ Air` and the two separate again.
+
+### Everything scales together — these are not four independent sliders
+
+Three constants are *pinned* to the others and have to move when they do:
+
+| if you change | this must follow | or |
+| --- | --- | --- |
+| `SUN_POWER` | `ARROW_PER_UNIT` | arrows clip and width stops meaning the rate |
+| any rate, or `SUN_POWER` | `T_SCALE` | the hottest state pins against the ceiling |
+| `K_GROUND_SPACE` | `K_AIR_SPACE` (keep it lower) | an atmosphere *cools* the planet |
+
+All three bit during one retune. Setting the Sun to 1000 and the rates to 10 took
+`T_SCALE` from 90 to 340 in two steps — at 120 the Thick state settled at 131.6° and
+sat flat against the top — and `ARROW_PER_UNIT` from 0.115 to 0.0714, because the
+largest flow the model can produce *is* `SUN_POWER`: at rest every joule the Sun
+delivers is leaving again through one pipe or another.
 
 **The night half-life is the headline**, not the day temperature. A bare planet loses
 half its warmth in under four seconds; a blanketed one takes twenty-two. That ratio is
 the stability the title is talking about, and it comes from the air bucket being
 *wide* — not from any trick with radiation.
 
-`T_SCALE` (120) is the top of every container, the thermometer and the graph, and it
-is **headroom, not a maximum the model approaches**. At 90 the hottest state (Thick,
-window shut, 82.3°) filled 91% of its container and read as pinned against the
-ceiling — a reading looks clipped long before it actually clips. At 120 that state
-sits at 69% and the thermometer at 62%, so there is visibly somewhere left to go.
+`T_SCALE` (340) is the top of every container, the thermometer and the graph, and it
+is **headroom, not a maximum the model approaches**. A reading looks clipped long
+before it actually clips: at 90 the then-hottest state filled 91% of its container and
+read as pinned against the ceiling. The hottest state now (Thick, window shut, 276°)
+sits at 81%.
 
-Push `SUN_POWER` up or the exhaust rates down far enough in dev and the model *can*
-exceed it; `fillFrac` clamps, and then the fills really are pinned.
+It is **not independent** — it has to clear roughly `SUN_POWER / (K_AIR_SPACE −
+K_AIR_SPACE_SLOPE)`, so it moves whenever the Sun or the exhaust rates do. `fillFrac`
+clamps, so getting this wrong doesn't error, it just quietly pins the fills.
 
 ## Dev panel
 
