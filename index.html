@@ -105,6 +105,29 @@
     color: var(--ink);
   }
 
+  #controls2 {
+    display: flex; align-items: center; gap: 14px;
+    margin-top: 10px; padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+  /* Fixed width for the longer of its two labels, so toggling never moves the
+     note beside it. */
+  button.seg {
+    font: inherit; font-weight: 800; font-size: 13px;
+    color: var(--ink);
+    background: rgba(255,255,255,0.08);
+    border: 1px solid var(--edge); border-radius: 999px;
+    padding: 8px 0; width: 190px;
+    text-align: center; white-space: nowrap; cursor: pointer;
+  }
+  button.seg:hover { background: rgba(255,255,255,0.14); }
+  .note2 { color: var(--dim); font-size: 11px; }
+
+  /* The cycle owns the sun; the button stops being a control and just reports. */
+  button.big.readonly { cursor: default; opacity: 0.75; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+
   .hint { color: var(--dim); font-size: 11px; margin-top: 10px; text-align: center; }
 
   /* Fixed width so ticking it never shifts the divider to its left. */
@@ -188,6 +211,17 @@
     </label>
   </div>
 
+  <div id="controls2">
+    <label class="chk" for="cycleChk" style="width:150px;flex:0 0 150px;">
+      <input type="checkbox" id="cycleChk">
+      <span>Day / night<br>cycle</span>
+    </label>
+    <div class="divider"></div>
+    <button id="dayLenBtn" class="seg">DAY&nbsp;=&nbsp;1&nbsp;MONTH</button>
+    <span id="dayLenNote" class="note2">a lunar day — 29.5× longer than Earth's</span>
+    <div class="spacer"></div>
+  </div>
+
   <div id="dev">
     <h2>Dev — transfer rates</h2>
     <p class="note">Every rate is energy per second per degree of difference. The model is three
@@ -242,7 +276,7 @@
 let SUN_POWER   = 1000;  // energy/second the Sun puts into the Ground. Not per
                          // degree -- a star does not care how warm you are.
 
-let K_GROUND_AIR = 10;   // GROUND <-> AIR. The only two-way pipe, and the only
+let K_GROUND_AIR = 100;  // GROUND <-> AIR. The only two-way pipe, and the only
                          // one that can run backwards: at night the air is the
                          // warmer of the two and it hands energy back down.
                          // Wide, so the two buckets track each other closely --
@@ -251,6 +285,17 @@ let K_GROUND_AIR = 10;   // GROUND <-> AIR. The only two-way pipe, and the only
                          // the air, and a pipe only carries a flow when its two
                          // ends differ. The levels meet exactly at night, when
                          // there is nothing left to carry.
+                         //
+                         // IT HAS TO BE WIDE, and that is what matters here.
+                         // The gap is SUN_POWER / this, so at 10 it was 100 --
+                         // an atmosphere DOUBLED the resting temperature, which
+                         // handed the air twice the range to swing through, and
+                         // under a month-long day a thin atmosphere then swung
+                         // MORE than a bare planet (110 against 96). Backwards.
+                         // At 100 the gap is 10, every planet rests at about the
+                         // same temperature, and the only thing an atmosphere
+                         // changes is HOW FAST it gets there -- which is the
+                         // entire claim this sim makes.
 
 let K_AIR_SPACE  = 10;   // AIR -> SPACE, the planet's actual exhaust, running
                          // day and night, which is why nothing runs away.
@@ -293,7 +338,7 @@ let K_GROUND_SPACE = 10;   // GROUND -> SPACE *directly*, and ONLY on a bare
 
 let C_GROUND = 100;      // fixed. The ground is the ground.
 
-let C_AIR_FULL = 320;    // the air's capacity AT FULL THICKNESS. The slider
+let C_AIR_FULL = 1000;   // the air's capacity AT FULL THICKNESS. The slider
                          // scales this linearly, so "more atmosphere" means a
                          // literally bigger bucket -- and that, not any trick
                          // with radiation, is where the stability comes from.
@@ -343,6 +388,41 @@ function airSpaceK() {
    there nearly idle does not read as a reversal at all. High in the band is
    worse: the window swamps the greenhouse effect, and at 0.5 a Thin
    atmosphere came out COLDER than bare rock again. */
+/* ---------------------------------------------------------------------------
+   THE DAY / NIGHT CYCLE.
+
+   WHY DAY LENGTH IS THE SECOND HALF OF THE WHOLE POINT. A planet's swing is not
+   set by its atmosphere alone -- it is set by how the LENGTH OF ITS DAY compares
+   with how long it takes to heat up and cool down. Give a planet long enough in
+   the dark and it reaches the bottom whatever it is made of; give it a short
+   enough night and it never gets near.
+
+   That is the Moon. Its day is 29.5 Earth days, so each face has a fortnight to
+   come to rest in the sun and another fortnight to come to rest in the dark, and
+   with nothing to hold heat it gets all the way to both ends: about +120 C at
+   noon and -170 C before dawn. Earth, with a 24-hour day and an ocean and an
+   atmosphere, never gets close to either.
+
+   So the toggle is a real ratio, not a label: one month is 29.5 times one day,
+   here as everywhere else. */
+const CYCLE_24H   = 2.7;                 // seconds of sim time for one full day
+const CYCLE_MONTH = CYCLE_24H * 29.5;    // ... and for one lunar day. 79.7s.
+
+let dayNightCycle = false;       // is the sun on a timer?
+let longDay       = true;        // a month rather than 24 hours
+let cyclePhase    = 0;           // seconds into the current cycle
+
+function cyclePeriod() { return longDay ? CYCLE_MONTH : CYCLE_24H; }
+
+/* Sun up for the first half of each cycle. Advanced from the frame loop, so a
+   backgrounded tab cannot fast-forward through a hundred days. */
+function advanceCycle(dt) {
+  if (!dayNightCycle) return;
+  const p = cyclePeriod();
+  cyclePhase = (cyclePhase + dt) % p;
+  sunOn = cyclePhase < p / 2;
+}
+
 let groundWindow = false;        // the toggle; off is the one-arrow model
 let GROUND_WINDOW = 0.34;        // fraction of K_GROUND_SPACE still open
 
@@ -585,7 +665,7 @@ const AIRSPACE_X = 840;
    the Sun or the exhaust and this moves, or fillFrac clamps and the fills
    really are pinned -- which is exactly what happened at 120 when the Sun went
    to 1000: Thick settled at 131.6 and sat flat against the ceiling. */
-const T_SCALE = 260;
+const T_SCALE = 140;
 
 /* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
    down a hand-picked ramp that took three tries to keep out of green. It is
@@ -1072,8 +1152,10 @@ function frame(now) {
   last = now;
   if (dt > 0.1) dt = 0.1;              // a backgrounded tab must not fast-forward
   tNow += dt;
+  advanceCycle(dt);
   step(dt);
   recordHistory(dt);
+  syncSunBtn();
   draw();
   syncState();
   requestAnimationFrame(frame);
@@ -1089,16 +1171,27 @@ const thickEl = document.getElementById('thick');
 const thickLcd= document.getElementById('thickLcd');
 
 sunBtn.addEventListener('click', () => {
+  if (dayNightCycle) return;          // the timer owns the sun
   sunOn = !sunOn;
   syncSunBtn();
 });
 /* The button says what pressing it DOES, not what is currently true -- the
    stage already says that, beside the sun. A control labelled with the state
    it is in has to be read twice: once to see where you are, once to work out
-   that pressing it takes you somewhere else. */
+   that pressing it takes you somewhere else.
+
+   Unless the cycle is running it, in which case pressing it does nothing and
+   it goes back to simply reporting. Called every frame, but it only touches
+   the DOM when something actually changed. */
+let btnWas = null;
 function syncSunBtn() {
-  sunBtn.textContent = sunOn ? 'SWITCH TO NIGHTTIME' : 'SWITCH TO DAYTIME';
+  const want = dayNightCycle ? (sunOn ? 'DAYTIME' : 'NIGHTTIME')
+                             : (sunOn ? 'SWITCH TO NIGHTTIME' : 'SWITCH TO DAYTIME');
+  if (want === btnWas) return;
+  btnWas = want;
+  sunBtn.textContent = want;
   sunBtn.classList.toggle('off', !sunOn);
+  sunBtn.classList.toggle('readonly', dayNightCycle);
 }
 syncSunBtn();
 
@@ -1120,6 +1213,36 @@ windowChk.addEventListener('change', () => {
   setThickness(thick);
 });
 windowChk.checked = groundWindow;
+
+/* Starting the cycle begins at dawn rather than wherever the phase happened to
+   be left, so two runs started the same way look the same. The graph clears
+   for the same reason it clears on a notch: what came before is a different
+   experiment. */
+const cycleChk  = document.getElementById('cycleChk');
+const dayLenBtn = document.getElementById('dayLenBtn');
+const dayLenNote= document.getElementById('dayLenNote');
+
+cycleChk.addEventListener('change', () => {
+  dayNightCycle = cycleChk.checked;
+  cyclePhase = 0;
+  if (dayNightCycle) sunOn = true;
+  history.length = 0; histAccum = 0;
+});
+cycleChk.checked = dayNightCycle;
+
+dayLenBtn.addEventListener('click', () => {
+  longDay = !longDay;
+  cyclePhase = 0;
+  if (dayNightCycle) sunOn = true;
+  history.length = 0; histAccum = 0;
+  syncDayLen();
+});
+function syncDayLen() {
+  dayLenBtn.innerHTML = longDay ? 'DAY&nbsp;=&nbsp;1&nbsp;MONTH' : 'DAY&nbsp;=&nbsp;24&nbsp;HOURS';
+  dayLenNote.textContent = longDay ? 'a lunar day — 29.5× longer than an Earth day'
+                                   : 'an Earth day';
+}
+syncDayLen();
 
 /* The warming/cooling chip is gone. The arrows already say it -- in is wider
    than out, or it is not -- and a word that repeats the picture is one more

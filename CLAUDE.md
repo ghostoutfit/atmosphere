@@ -202,6 +202,50 @@ For this to read, the containers are **fully opaque** — solid objects, not tin
 glass. At 0.88 and 0.9 the arrow showed faintly through both the empty part and the
 fill, which looks like a rendering accident rather than depth.
 
+## The day/night cycle, and why day length is the other half
+
+A planet's swing is not set by its atmosphere alone. It is set by **how the length of
+its day compares with how long it takes to heat and cool.** Long enough in the dark
+and it reaches the bottom whatever it is made of; short enough and it never gets near.
+
+That is the Moon. Its day is 29.5 Earth days, so each face has a fortnight to come to
+rest in the sun and another to come to rest in the dark — and with nothing to hold
+heat, it gets all the way to both ends. Earth, with a 24-hour day and an ocean and an
+atmosphere, never gets close to either.
+
+So the toggle is a **real ratio**: `CYCLE_MONTH = CYCLE_24H × 29.5`, not a label.
+
+### The matrix this produces
+
+Ground temperature over a settled cycle. Settling must be measured against the
+*thermal time constant*, not a fixed number of cycles — at Thick that constant is
+~110 s against a 2.7 s day, and an early measurement that settled for ten cycles
+reported a Thick planet 36° colder than it really runs.
+
+| | noon | midnight | **swing** | mean |
+| --- | --- | --- | --- | --- |
+| **None + month — the Moon** | **98** | **2** | **96** | 50 |
+| Thin + month | 80 | 30 | 50 | 55 |
+| Medium + month | 72 | 38 | 34 | 55 |
+| Thick + month | 68 | 42 | 26 | 55 |
+| None + 24 h | 53 | 47 | 7 | 50 |
+| any air + 24 h | 58 | 52 | 6 | 55 |
+
+**Every mean is 50–55. Only the swing moves** — by a factor of sixteen. The bare
+planet under a long day is both the hottest noon and the coldest midnight of anything
+on the table, which is exactly the Moon's +120 °C / −170 °C.
+
+### `K_GROUND_AIR` has to be wide, and that is not cosmetic
+
+The gap between ground and air is `SUN_POWER / K_GROUND_AIR`. At 10 that gap was
+**100** — an atmosphere *doubled* the resting temperature, which handed the air twice
+the range to swing through, and under a month-long day a thin atmosphere then swung
+**more** than a bare planet (110 against 96). Exactly backwards from the point.
+
+At 100 the gap is 10, every planet rests at about the same temperature, and the only
+thing an atmosphere changes is how fast it gets there. If a retune makes the Moon stop
+being the extreme case, this is the first constant to check.
+
 ## Thickness changes TIMING, not temperature — and that is the point
 
 **Two separate effects live here, and only one is earned by the model.**
@@ -228,15 +272,8 @@ same budget — and the ground came out *hotter at Thin than at Thick*. A thin s
 still touches the whole ground; what differs between atmospheres is how much the air
 can **hold**, not how well it touches.
 
-With both gone, every atmosphere settles at exactly the same two temperatures:
-
-| | None | Thin | Medium | Thick |
-| --- | --- | --- | --- | --- |
-| ground | 100° | 200° | 200° | 200° |
-| air | — | 100° | 100° | 100° |
-| night half-life | 7 s | 19 s | 25 s | 32 s |
-
-One row moves. That is the sim.
+With both gone — and with `K_GROUND_AIR` wide — every planet rests at about the same
+temperature, and only its *timing* differs. That is the sim. See the matrix above.
 
 ### The direct pipe is all-or-nothing
 
@@ -362,16 +399,8 @@ Per the house rule: batch diagnostics are on `window`, not in the UI.
 
 ### The numbers as shipped
 
-With the window shut (the default), the table is the one above: 100 / 200 / 200 / 200
-on the ground, and only the half-life moves.
-
-**The whole-planet thermometer FALLS as the atmosphere thickens** — 100 → 148 → 132 →
-124. It is not wrong: the air sits at 100° and the ground at 200°, so adding air drags
-the mass-weighted mean down. But it is the one dial meant to summarise, and it now
-carries a "thicker is colder" signal that nothing else in the sim says. Showing the
-*ground* temperature instead would read 100 / 200 / 200 / 200 and match everything
-else. Left as the combined reading because that is what was asked for; flagged here
-because it is the next thing likely to confuse someone.
+See the day/night matrix above — that is the table the sim exists for. Held still
+(no cycle), the ground rests at 100° bare and 110° under any atmosphere.
 
 ### Everything scales together — these are not four independent sliders
 
