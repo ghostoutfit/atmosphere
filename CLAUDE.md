@@ -87,9 +87,29 @@ thing happening — faint, dotted, but present — and at night an empty sky mak
 point better than a dotted line to a sun that is not there.
 
 **Width is the rate, and only width.** One linear mapping shared by all four, or two
-arrows of equal width would mean different things. `ARROW_PER_UNIT` is tuned down from
-the obvious value: at 0.082 the Sun's arrow was 58px against 28px for the two leaving,
-and a viewer read "the Sun wins" off a planet in exact balance.
+arrows of equal width would mean different things.
+
+**Every rate is a temperature times a constant** — except the Sun's, which is flat,
+because a star does not care how warm you are. So arrows narrow as things cool, and
+that is the point:
+
+    ground → space  =  groundWindowK() × tGround
+    air    → space  =  airSpaceK()     × tAir
+    ground ↔ air    =  kGA × (tGround − tAir)
+
+**The range is deliberately huge** (3px to 78px). An earlier pass ran 7–34px, which
+made a tenfold drop in flow a threefold change in width — true, and nearly invisible.
+Watching a bare planet cool from 35° to 6°, the arrow went 34px → 11px and read as
+"still going". The same cooling now runs 75px → 15px and reads as the thing shutting
+off, which is what it is.
+
+**The cap must never be reached.** Width stops being the rate the moment two different
+flows draw the same pixels. It clips above 652; the largest flow in any of the eight
+configurations — including sunrise on a frozen planet — is the Sun's own 625. Raise
+`SUN_POWER` past 652 in dev and the arrows start lying.
+
+`ELBOW_R` is a *centreline* radius, so it has to clear half the widest shaft: at 26 a
+78px arrow had a negative inner-edge radius and folded in on itself.
 
 **The head is a fixed size.** Scaling it with the shaft made a strong flow read as
 about twice its quantity, because area goes as the square of a length and the eye
@@ -328,7 +348,14 @@ half its warmth in under four seconds; a blanketed one takes twenty-two. That ra
 the stability the title is talking about, and it comes from the air bucket being
 *wide* — not from any trick with radiation.
 
-Nothing reaches `T_SCALE` (90), so no container ever overflows.
+`T_SCALE` (120) is the top of every container, the thermometer and the graph, and it
+is **headroom, not a maximum the model approaches**. At 90 the hottest state (Thick,
+window shut, 82.3°) filled 91% of its container and read as pinned against the
+ceiling — a reading looks clipped long before it actually clips. At 120 that state
+sits at 69% and the thermometer at 62%, so there is visibly somewhere left to go.
+
+Push `SUN_POWER` up or the exhaust rates down far enough in dev and the model *can*
+exceed it; `fillFrac` clamps, and then the fills really are pinned.
 
 ## Dev panel
 

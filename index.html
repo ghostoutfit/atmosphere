@@ -555,9 +555,17 @@ const OUT_X      = 500;
 const DIRECT_X   = 690;
 const AIRSPACE_X = 840;
 
-/* Full fill. The hottest the model reaches is 81 (full atmosphere, sun on), so
-   a container never overflows. This is a drawing constant now, not an axis. */
-const T_SCALE = 90;
+/* FULL FILL -- the top of every container, the thermometer and the graph.
+
+   It is headroom, not a maximum the model approaches. At 90 the hottest state
+   (Thick, window shut, 82.3) filled 91% of its container and read as pinned
+   against the ceiling, which makes a reading look clipped even when nothing is
+   clipping. At 120 the same state sits at 69% and the thermometer at 62%, so
+   there is visibly somewhere left to go.
+
+   Raise SUN_POWER or drop the exhaust rates far enough in dev and the model
+   CAN exceed this; fillFrac clamps, and then the fills really are pinned. */
+const T_SCALE = 120;
 
 /* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
    down a hand-picked ramp that took three tries to keep out of green. It is
@@ -661,15 +669,32 @@ const STARS = [];
    equal width would mean different things and the picture would be lying.
    ========================================================================= */
 
-const ARROW_MIN = 7;      // a hollow, idle path
-const ARROW_MAX = 34;     // the Sun at full power, the largest rate here
-const ARROW_PER_UNIT = 0.043;   // px of width per unit of energy/second
-                                // Tuned so the Sun does not bully the other
-                                // three. At 0.082 the incoming arrow was 58px
-                                // against 28px for the two leaving, and a
-                                // viewer read "the Sun wins" from a planet that
-                                // was in exact balance.
+const ARROW_MIN = 3;      // a path carrying almost nothing
+const ARROW_MAX = 78;     // the Sun at full power, the largest rate here
+const ARROW_PER_UNIT = 0.115;   // px of width per unit of energy/second
 
+/* EVERY RATE HERE IS A TEMPERATURE TIMES A CONSTANT, except the Sun's, so the
+   arrows narrow as things cool and that is the point:
+
+       ground -> space  =  groundWindowK() * tGround
+       air    -> space  =  airSpaceK()     * tAir
+       ground <-> air   =  kGA * (tGround - tAir)
+       sun    -> ground =  SUN_POWER            <- the only constant, because a
+                                                   star does not care how warm
+                                                   you are
+
+   THE RANGE IS DELIBERATELY HUGE. An earlier pass ran 7px to 34px, which made
+   a tenfold drop in flow a threefold change in width -- true, and nearly
+   invisible. Watching a bare planet cool from 35 degrees to 4, the arrow went
+   from 34px to 10px and read as "still going". Now the same cooling runs 75px
+   down to 11px and reads as the thing shutting off, which is what it is.
+
+   THE CAP IS NOT SUPPOSED TO BE REACHED. Width stops being the rate the moment
+   two different flows draw the same number of pixels, so ARROW_MAX must sit
+   above everything the model can produce. It clips above 652; the largest flow
+   in any of the eight configurations -- including the sun coming up on a frozen
+   planet -- is the Sun's own 625. Raise SUN_POWER past 652 on the dev slider
+   and the arrows start lying. */
 function arrowWidth(rate) {
   return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
 }
@@ -685,7 +710,9 @@ function arrowWidth(rate) {
    -- as if the energy travelled along that arc. A right angle reads as what it
    is: a connection between two boxes, routed around what is in the way. */
 
-const ELBOW_R = 26;       // corner fillet
+const ELBOW_R = 55;       // corner fillet. This is the CENTRELINE radius, so a
+                          // 78px shaft rounding a 26px corner had an inner edge
+                          // radius below zero and folded in on itself.
 
 /* THE HEAD IS A FIXED SIZE, THE SHAFT IS NOT. Width alone carries the rate, so
    the head must not also grow with it -- scaling both made a strong flow read
@@ -696,19 +723,14 @@ const ELBOW_R = 26;       // corner fillet
    It only gives way at the bottom of the range, where a full-size head on a
    hairline shaft looks like a pin and stops reading as an arrow at all. Below
    HEAD_KNEE it shrinks with the shaft, down to half size at the idle width. */
-const HEAD_LEN  = 38;     // along the arrow
-const HEAD_HALF = 27;     // across it
-const HEAD_KNEE = 15;     // shaft width above which the head is full size
+const HEAD_LEN  = 54;     // along the arrow
+const HEAD_HALF = 46;     // across it
+const HEAD_KNEE = 34;     // shaft width above which the head is full size
 
 function headScale(w) {
   const k = (w - ARROW_MIN) / (HEAD_KNEE - ARROW_MIN);
-  return 0.5 + 0.5 * Math.max(0, Math.min(1, k));
+  return 0.4 + 0.6 * Math.max(0, Math.min(1, k));
 }
-
-function arrowWidth(rate) {
-  return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
-}
-
 /* One arrow along a list of waypoints. A NEGATIVE rate reverses the list, which
    is how the ground/air arrow turns over at night with no special case at the
    call site. */
