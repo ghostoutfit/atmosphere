@@ -116,7 +116,28 @@ the units cancel the same way everywhere.
   thing on the screen.
 - **Air → Space** — the exhaust, running day and night, which is why nothing runs away.
 - **Ground → Space** — direct, and **only at None**. Any atmosphere at all closes it
-  completely; it does not narrow.
+  completely; it does not narrow. It is drawn as **the same arrow** as Ground → Air:
+  same column, same direction, same colour, just carrying on past where the air would
+  have been. Energy leaving the ground upward is one idea, and the only question a
+  notch asks is what it runs into.
+
+### Known consequence: the ground↔air arrow never reverses
+
+`arrow()` reverses on a negative rate, and the mechanism works — it flipped in the
+build that still had gradual blocking. It cannot flip now, and that is structural
+rather than a bug:
+
+    dTg/dt = −(k/Cg)(Tg − Ta)
+
+At the instant `Tg == Ta` the ground's rate of change is exactly zero while the air is
+still losing to space, so the air falls away beneath it. **A body whose only exit is
+into another body cannot get colder than it.** Measured over 600 s of night at every
+notch, `min(Tg − Ta)` is exactly 0 and never negative.
+
+In reality the ground *does* fall below the air overnight, and the mechanism is
+precisely the direct ground→space path this model closes. Restoring the reversal means
+re-opening that path at every atmosphere — and then its arrow has to be drawn, which
+is the instruction this chapter's first bullet records.
 
 ### The direct pipe is all-or-nothing, and the exhaust carries the gradient
 
@@ -171,9 +192,48 @@ temperatures and only resizes the container, holding the air's *temperature* acr
 the change rather than its energy. Jumping to the real night steady state would crash
 the planet to zero — correct, and useless to look at.
 
-## The colour ramp keeps blue dominant until the midpoint
+## Three columns: schematic, thermometer, graph
 
-Green is the hazard, and it got in three separate ways before `T_STOPS` settled:
+The schematic says *where* the energy is. The thermometer says what it adds up to.
+The graph says where it has been — the only way a night reads as a shape rather than
+as a slow surprise.
+
+**The thermometer is the whole planet**, and it is not the average of the two numbers:
+that would weigh a sliver of atmosphere the same as the entire ground. It is total
+energy over total capacity, so each container counts for as much as it can hold.
+
+    tempAll() = (groundE + airE) / (C_GROUND + capAir())
+
+**The graph samples on a fixed interval** (`HIST_DT`), not per frame, so the trace
+means the same thing on a fast display as on a slow one. One sample is always the same
+width, so time never rescales: the trace fills **left to right** and only scrolls once
+the buffer starts dropping its oldest sample. Anchoring it to the right instead left
+the panel empty for the first minute and a half. `HIST_SPAN` is 90 s because a night's
+half-life is around 15 s — a longer window squashes the one shape worth looking at.
+
+**Neither has numbers on it**, for the reason the containers don't.
+
+## The containers are half as thick, but the gap between them is not
+
+At rest the ground↔air arrow carries the *whole* budget, so it is as wide as any arrow
+on screen and needs a run long enough to read as a flow rather than a blob. The
+containers shrank; the gap stayed.
+
+**Container names sit above, not inside.** Inside, a name had to be legible against
+both the dark empty part and the light filled part, and the fill line crosses the
+middle at some point in every run — there is no one colour that works on both.
+
+## Colour is gone from the containers
+
+Temperature used to drive the fill colour. With colour *and* height both tracking
+temperature, the two containers were being compared on two channels at once, and
+colour is the louder one — a full orange air beside a full orange ground looked like a
+match whatever their levels were doing. Height is the honest channel because it is the
+one that also shows capacity. **One quantity, one encoding.**
+
+### If colour ever comes back, this is what it cost last time
+
+Green was the hazard, and it got in three separate ways:
 
 1. A straight RGB line from blue to yellow passes through a muddy grey-green.
 2. Sweeping hue from 205 to 12 passes through 120 — green at full saturation. A 50°
@@ -184,11 +244,7 @@ Green is the hazard, and it got in three separate ways before `T_STOPS` settled:
 
 The rule that actually fixes it: **green can only win where blue has already dropped
 and red has not yet risen**, so keep blue the dominant channel all the way to the
-midpoint. The cold stop is periwinkle, not cyan, and the midpoint is a warm white.
-
-A container's gradient uses **one temperature at two alphas**, not two temperatures.
-Ramping the bottom toward a colder colour walked straight back into the green zone.
-A container is one temperature; its gradient must not imply two.
+midpoint — periwinkle, not cyan, with a warm white at the midpoint.
 
 ## Calibration lives in the console
 

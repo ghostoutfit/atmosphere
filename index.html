@@ -423,59 +423,100 @@ const W = cv.width, H = cv.height;
        its SIZE        -- how much it can hold (the air grows with the slider)
        its FILL LEVEL  -- how warm it is
    and the arrows between them say how fast energy is moving and which way. */
+/* THREE COLUMNS: the schematic, a thermometer, a graph. The schematic gave up
+   both height and width to make room, and the containers are half as thick as
+   they were. The gap between them did NOT shrink with them -- at rest the
+   ground/air arrow carries the whole budget, so it is as wide as any arrow on
+   screen, and it needs a run long enough to read as a flow rather than a blob. */
 const SCENE = {
-  left:        430,
-  right:      1480,
-  airBotMax:   655,     // the air rests here and grows UPWARD with the slider
-  airTopMin:   240,     // ... reaching here at Thick
-  groundTop:   855,     // 200px of clear air between the two containers: at
-  groundBot:  1095,     // rest the ground/air arrow carries the WHOLE budget,
-                        // so it is as wide as any arrow on screen, and across
-                        // the old 90px gap a 42px shaft plus a 46px head had
-                        // no shaft left and read as a blob rather than a flow.
-  sunX:        195,
-  sunY:        205,
-  sunR:         92
+  left:        300,
+  right:       900,
+  airBotMax:   650,     // the air rests here and grows UPWARD with the slider
+  airTopMin:   450,     // ... reaching here at Thick
+  groundTop:   830,
+  groundBot:   950,
+  sunX:        150,
+  sunY:        190,
+  sunR:         72,
+
+  skyY:        140,     // where an arrow to space ends
+
+  thermX:     1060,     // thermometer centre line
+  thermTop:    250,
+  thermBulb:   900,     // centre of the bulb
+  thermR:       48,
+
+  graphL:     1230,
+  graphR:     1850,
+  graphT:      250,
+  graphB:      950
 };
+
+/* Energy leaving the ground upward always uses this column, whether it stops at
+   the air or carries on to space. */
+const OUT_X = 600;
 
 /* Full fill. The hottest the model reaches is 81 (full atmosphere, sun on), so
    a container never overflows. This is a drawing constant now, not an axis. */
 const T_SCALE = 90;
 
-/* Cold blue -> hot red, down an explicit list of stops.
-   BOTH of the obvious shortcuts go green in the middle. A straight line in RGB
-   from blue to yellow passes through a muddy grey-green; sweeping the hue from
-   205 to 12 passes through 120, which is green at full saturation -- a 50-degree
-   planet came out the colour of a lawn. The way out is to pick the midpoints by
-   hand and go through a PALE warm cream, which is what a real thermal scale
-   does and what nothing mistakes for a temperature it isn't. */
-/* THE COLD LEG GOES THROUGH PERIWINKLE, NOT CYAN. Cyan -> cream crosses the
-   green zone a second time by the back door: both ends have green high and
-   blue falling, so the midpoint lands on pale sage and a 35-degree planet was
-   the colour of a mint. Keeping BLUE the dominant channel all the way to the
-   midpoint is what rules green out -- green can only win where blue has
-   already dropped and red has not yet risen, and here that never happens. */
-const T_STOPS = [
-  [0.00,  55, 125, 250],   // deep blue    -- frozen
-  [0.25, 135, 170, 255],   // periwinkle   -- cold
-  [0.50, 250, 235, 205],   // warm white   -- mild
-  [0.75, 255, 160,  60],   // orange       -- warm
-  [1.00, 255,  62,  45]    // red          -- hot
-];
+/* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
+   down a hand-picked ramp that took three tries to keep out of green. It is
+   gone, and the note below is kept only in case colour is ever wanted again.
 
-function tempColor(t, alpha) {
-  const u = Math.max(0, Math.min(1, t / T_SCALE));
-  let i = 0;
-  while (i < T_STOPS.length - 2 && u > T_STOPS[i + 1][0]) i++;
-  const a = T_STOPS[i], b = T_STOPS[i + 1];
-  const k = (u - a[0]) / (b[0] - a[0]);
-  const r = Math.round(a[1] + (b[1] - a[1]) * k);
-  const g = Math.round(a[2] + (b[2] - a[2]) * k);
-  const bl= Math.round(a[3] + (b[3] - a[3]) * k);
-  return 'rgba(' + r + ',' + g + ',' + bl + ',' + (alpha == null ? 1 : alpha) + ')';
-}
+   The reason it went: with colour AND height both tracking temperature, the
+   two containers were being compared on two channels at once, and colour is
+   the louder one -- a full orange air beside a full orange ground looked like
+   a match whatever their levels were doing. Height is the honest channel here
+   because it is the one that also shows capacity. One quantity, one encoding.
+
+   IF COLOUR EVER COMES BACK: green is the hazard and it got in three separate
+   ways. A straight RGB line from blue to yellow passes through a muddy
+   grey-green. Sweeping hue from 205 to 12 passes through 120, green at full
+   saturation -- a 50-degree planet came out the colour of a lawn. And explicit
+   stops still failed when the cold one was CYAN, because cyan -> cream has
+   green high and blue falling at both ends, so the midpoint landed on pale
+   sage. The rule that works: green can only win where blue has already dropped
+   and red has not yet risen, so keep blue dominant all the way to the midpoint
+   -- periwinkle, not cyan. */
+
+const FILL_COLOR  = 'rgba(224,232,250,0.9)';
+const SHELL_COLOR = 'rgba(255,255,255,0.4)';
+
+const OUT_COLOR = 'rgba(130,226,255,0.95)';
 
 function fillFrac(t) { return Math.max(0, Math.min(1, t / T_SCALE)); }
+
+/* THE WHOLE PLANET'S TEMPERATURE, which is what the thermometer and the graph
+   both read. Not the average of the two numbers -- that would weigh a sliver of
+   atmosphere the same as the entire ground. It is the total energy over the
+   total capacity, so each container counts for as much as it can hold:
+
+       (groundE + airE) / (C_GROUND + capAir())
+
+   At None there is no air term at all, and this is just the ground. */
+function tempAll() {
+  return (groundE + airE) / (C_GROUND + (thick > 0 ? capAir() : 0));
+}
+
+/* The graph's memory. Sampled on a fixed interval rather than per frame, so the
+   trace means the same thing on a fast display as on a slow one. */
+const HIST_DT   = 0.25;          // seconds between samples
+const HIST_SPAN = 90;            // seconds held. A night's half-life is around
+                                 // 15s at the thickest, so a longer window
+                                 // squashes the one shape worth looking at.
+const HIST_MAX  = Math.round(HIST_SPAN / HIST_DT);
+const history   = [];
+let histAccum = 0;
+
+function recordHistory(dt) {
+  histAccum += dt;
+  while (histAccum >= HIST_DT) {
+    histAccum -= HIST_DT;
+    history.push(tempAll());
+    if (history.length > HIST_MAX) history.shift();
+  }
+}
 function airH()      { return (SCENE.airBotMax - SCENE.airTopMin) * thick; }
 function airTop()    { return SCENE.airBotMax - airH(); }
 
@@ -514,8 +555,8 @@ const STARS = [];
    ========================================================================= */
 
 const ARROW_MIN = 7;      // a hollow, idle path
-const ARROW_MAX = 44;     // the Sun at full power, the largest rate here
-const ARROW_PER_UNIT = 0.056;   // px of width per unit of energy/second
+const ARROW_MAX = 34;     // the Sun at full power, the largest rate here
+const ARROW_PER_UNIT = 0.043;   // px of width per unit of energy/second
                                 // Tuned so the Sun does not bully the other
                                 // three. At 0.082 the incoming arrow was 58px
                                 // against 28px for the two leaving, and a
@@ -548,9 +589,9 @@ const ELBOW_R = 26;       // corner fillet
    It only gives way at the bottom of the range, where a full-size head on a
    hairline shaft looks like a pin and stops reading as an arrow at all. Below
    HEAD_KNEE it shrinks with the shaft, down to half size at the idle width. */
-const HEAD_LEN  = 46;     // along the arrow
-const HEAD_HALF = 34;     // across it
-const HEAD_KNEE = 18;     // shaft width above which the head is full size
+const HEAD_LEN  = 38;     // along the arrow
+const HEAD_HALF = 27;     // across it
+const HEAD_KNEE = 15;     // shaft width above which the head is full size
 
 function headScale(w) {
   const k = (w - ARROW_MIN) / (HEAD_KNEE - ARROW_MIN);
@@ -655,31 +696,26 @@ function draw() {
     ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  label('SPACE', 700, 72, 34, 'rgba(180,192,230,0.75)');
+  label('SPACE', (L + R) / 2 + 60, 62, 30, 'rgba(180,192,230,0.72)');
 
   /* ---------- SUN ----------
-     A disc and its rays. No face: a cartoon sun is charming once and then it is
-     a character in a diagram that has no characters, and the eye goes to it
-     instead of to the arrow leaving it. */
-  /* AT NIGHT THE SUN IS NOT THERE -- no disc, no rays, no word. A dimmed sun
+     At night it is not there at all -- no disc, no rays, no word. A dimmed sun
      still occupies the corner and still looks like a source, so the eye keeps
-     checking it. The button carries DAYTIME / NIGHTTIME, which is also the
-     control that changes it, so the state and its switch are the same object
-     and the stage stays free of text. */
+     checking it. The button carries DAYTIME / NIGHTTIME. */
   if (sunOn) {
     ctx.save();
     ctx.translate(SCENE.sunX, SCENE.sunY);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * 6.2832 + tNow * 0.18;
-      const r0 = SCENE.sunR + 18, r1 = SCENE.sunR + 44;
+      const r0 = SCENE.sunR + 15, r1 = SCENE.sunR + 36;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
       ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.lineWidth = 8; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(255,211,77,0.85)';
       ctx.stroke();
     }
-    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, SCENE.sunR);
+    const g = ctx.createRadialGradient(0, 0, 8, 0, 0, SCENE.sunR);
     g.addColorStop(0, '#fff6c9'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ffa71f');
     ctx.beginPath(); ctx.arc(0, 0, SCENE.sunR, 0, 6.2832);
     ctx.fillStyle = g; ctx.fill();
@@ -688,82 +724,170 @@ function draw() {
   }
 
   /* ---------- a container ----------
-     Size is how much it holds; fill level is how warm it is. The fill is FLAT.
-     A sloshing surface said "liquid", and the one thing this box is not holding
-     is a liquid -- it is holding energy, which has no top to ripple. */
-  function container(x, y, w, h, t, shellCol, name) {
+     Size is how much it holds; fill level is how warm it is. The fill is flat
+     and neutral: a sloshing surface said "liquid", and colour used to track
+     temperature too, which meant the two containers were compared on two
+     channels at once. One quantity, one encoding. */
+  function container(x, y, w, h, t, name) {
     if (h < 3) return;
-    const r = Math.min(28, h / 2);
+    const r = Math.min(20, h / 2);
     roundRect(x, y, w, h, r);
     ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
-    ctx.strokeStyle = shellCol; ctx.lineWidth = 4; ctx.stroke();
+    ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
 
     const fh = h * fillFrac(t);
     if (fh > 1) {
       ctx.save();
       roundRect(x, y, w, h, r); ctx.clip();
       const top = y + h - fh;
-      ctx.fillStyle = tempColor(t, 0.92);
+      ctx.fillStyle = FILL_COLOR;
       ctx.fillRect(x, top, w, fh);
       ctx.beginPath();
       ctx.moveTo(x, top); ctx.lineTo(x + w, top);
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
       ctx.restore();
     }
 
-    /* NO NUMBER. The fill level already says how warm it is, and a degree
-       reading beside it turns a comparison into an arithmetic question --
-       people start subtracting the two instead of seeing which is fuller.
-       The degrees are arbitrary units anyway; there was never anything to
-       look up. The measured values live in runAtmosphereTests().
-
-       The name sits on the centre line, which the fill surface crosses at some
-       point in every run, so it carries a shadow. */
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.75)';
-    ctx.shadowBlur = 14;
-    label(name, x + 34, y + h / 2, 30, 'rgba(255,255,255,0.85)', 'left');
-    ctx.restore();
+    /* The name sits ABOVE the container, not in it. Inside, it had to be
+       legible against both the dark empty part and the light filled part, and
+       the fill line crosses the middle at some point in every run -- there is
+       no one colour that works on both. */
+    label(name, x + 4, y - 20, 24, 'rgba(170,182,220,0.85)', 'left');
   }
 
-  if (hasAir) container(L, aTop, wBox, aH, tA, 'rgba(111,211,255,0.55)', 'AIR');
-  container(L, gTop, wBox, gBot - gTop, tG, 'rgba(214,170,124,0.6)', 'GROUND');
+  if (hasAir) container(L, aTop, wBox, aH, tA, 'AIR');
+  container(L, gTop, wBox, gBot - gTop, tG, 'GROUND');
 
-  /* ---------- the four arrows ----------
-     Each one starts ON its source, so the diagram never has to be told where
-     energy came from. Every route is always drawn; one carrying nothing is
-     hollow, which is the whole point at 100% atmosphere. */
+  /* ---------- the arrows ---------- */
 
   // SUN -> GROUND. Down the outside, then in through the ground's left face.
-  // Routed clear of the atmosphere entirely rather than through it: the air
-  // does not touch this arrow in the model, so it should not touch it here.
-  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 108],
-         [SCENE.sunX, gTop + 90],
-         [L + 2,      gTop + 90]],
+  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 56],
+         [SCENE.sunX, (gTop + gBot) / 2],
+         [L + 2,      (gTop + gBot) / 2]],
         flowSunGround, 'rgba(255,200,64,0.95)');
 
   // GROUND <-> AIR. One straight run across the gap, and it flips at night.
   if (hasAir) {
-    const x = L + 300;
-    arrow([[x, gTop - 6], [x, SCENE.airBotMax + 6]], flowGroundAir, 'rgba(130,226,255,0.95)');
+    arrow([[OUT_X, gTop - 6], [OUT_X, SCENE.airBotMax + 6]], flowGroundAir, OUT_COLOR);
+  }
+
+  /* GROUND -> SPACE, direct, and ONLY on a bare planet.
+     IT IS THE SAME ARROW AS GROUND -> AIR: same column, same direction, same
+     colour -- it just carries on past where the air would have been, because
+     there is no air. Energy leaving the ground upward is one idea, and the only
+     question a notch asks is what it runs into. */
+  if (!hasAir) {
+    arrow([[OUT_X, gTop - 6], [OUT_X, SCENE.skyY]], flowGroundSpace, OUT_COLOR);
   }
 
   // AIR -> SPACE, straight up out of the top of the atmosphere.
   if (hasAir) {
-    const x = L + 660;
-    arrow([[x, aTop - 6], [x, 150]], flowAirSpace, 'rgba(165,180,255,0.95)');
+    arrow([[OUT_X + 190, aTop - 6], [OUT_X + 190, SCENE.skyY]], flowAirSpace, 'rgba(165,180,255,0.95)');
   }
 
-  // GROUND -> SPACE, direct, and ONLY on a bare planet. Put an atmosphere in
-  // the way and this route does not narrow, it goes: the arrow is there at
-  // None and gone at Thin, which is the single comparison the notches exist
-  // to make.
-  if (!hasAir) {
-    arrow([[R - 2,   gTop + 90],
-           [R + 210, gTop + 90],
-           [R + 210, 150]],
-          flowGroundSpace, 'rgba(255,150,120,0.95)');
+  drawThermometer();
+  drawGraph();
+}
+
+/* ===========================================================================
+   THE THERMOMETER -- the whole planet, ground and air weighed by what each can
+   hold. The schematic says where the energy is; this says what it adds up to.
+   ========================================================================= */
+
+function drawThermometer() {
+  const x = SCENE.thermX, top = SCENE.thermTop, by = SCENE.thermBulb, r = SCENE.thermR;
+  const tubeW = 34, tubeBot = by - r * 0.3;
+  const t = tempAll(), f = fillFrac(t);
+
+  // glass
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - tubeW / 2, tubeBot);
+  ctx.lineTo(x - tubeW / 2, top + tubeW / 2);
+  ctx.arc(x, top + tubeW / 2, tubeW / 2, Math.PI, 0);
+  ctx.lineTo(x + tubeW / 2, tubeBot);
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4;
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, by, r, 0, 6.2832);
+  ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+
+  // mercury: the bulb is always full, the column reads the temperature
+  const colTop = tubeBot - (tubeBot - (top + tubeW / 2)) * f;
+  ctx.beginPath(); ctx.arc(x, by, r - 7, 0, 6.2832);
+  ctx.fillStyle = FILL_COLOR; ctx.fill();
+  roundRect(x - tubeW / 2 + 7, colTop, tubeW - 14, tubeBot - colTop + 10, (tubeW - 14) / 2);
+  ctx.fillStyle = FILL_COLOR; ctx.fill();
+  ctx.restore();
+
+  // ticks, unnumbered: this is a reading to compare, not one to look up
+  for (let i = 0; i <= 6; i++) {
+    const y = tubeBot - (tubeBot - (top + tubeW / 2)) * (i / 6);
+    const long = i % 2 === 0;
+    ctx.beginPath();
+    ctx.moveTo(x + tubeW / 2 + 8, y);
+    ctx.lineTo(x + tubeW / 2 + (long ? 30 : 18), y);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,' + (long ? 0.38 : 0.22) + ')';
+    ctx.stroke();
   }
+
+  label('WHOLE PLANET', x, by + r + 44, 20, 'rgba(160,172,210,0.8)');
+}
+
+/* ===========================================================================
+   THE GRAPH -- the same number, against time. The thermometer says where the
+   planet is; this says where it has been, which is the only way a NIGHT is
+   visible as a shape rather than as a slow surprise.
+   ========================================================================= */
+
+function drawGraph() {
+  const l = SCENE.graphL, r = SCENE.graphR, t = SCENE.graphT, b = SCENE.graphB;
+
+  roundRect(l, t, r - l, b - t, 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fill();
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+
+  // gridlines on the same quarters as the thermometer's long ticks
+  ctx.save();
+  ctx.setLineDash([4, 14]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  for (let i = 1; i < 4; i++) {
+    const y = b - (b - t) * (i / 4);
+    ctx.beginPath(); ctx.moveTo(l + 14, y); ctx.lineTo(r - 14, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  if (history.length > 1) {
+    /* One sample is always the same width, so time never rescales. The trace
+       FILLS LEFT TO RIGHT and only starts scrolling once it reaches the right
+       edge, which is when the buffer begins dropping its oldest sample.
+       Anchoring it to the right instead left the panel empty for the first
+       minute and a half, with the line creeping in from the corner. */
+    const px = (x) => l + 14 + (x / (HIST_MAX - 1)) * (r - l - 28);
+    const py = (v) => b - 14 - fillFrac(v) * (b - t - 28);
+
+    ctx.save();
+    roundRect(l, t, r - l, b - t, 18); ctx.clip();
+    ctx.beginPath();
+    for (let i = 0; i < history.length; i++) {
+      const x = px(i), y = py(history[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = FILL_COLOR;
+    ctx.stroke();
+    ctx.restore();
+
+    // the live end, so the eye can find "now" without hunting
+    const n = history.length - 1;
+    ctx.beginPath(); ctx.arc(px(n), py(history[n]), 8, 0, 6.2832);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+  }
+
+  label('TIME', (l + r) / 2, b + 36, 20, 'rgba(160,172,210,0.8)');
 }
 
 /* ===========================================================================
@@ -777,6 +901,7 @@ function frame(now) {
   if (dt > 0.1) dt = 0.1;              // a backgrounded tab must not fast-forward
   tNow += dt;
   step(dt);
+  recordHistory(dt);
   draw();
   syncState();
   requestAnimationFrame(frame);
