@@ -28,7 +28,7 @@ Sunlight in (yellow), infrared out (red). Size = capacity, fill level = temperat
   joined to the ground (one shared level, one state variable) and a short day/night
   cycle → moderate swings.
 - This **is** the greenhouse effect — a deliberate change from the old model.
-- **Graph** checkbox shows/hides the graph. The thermometer reads the **surface**.
+- **Graph** checkbox shows/hides the graph; **off by default**. The thermometer reads the **surface**.
 
 Resting surface temperature: `SUN / (K_SURF × (1 − catch × down))` → bare 100,
 Low 110, Medium 118, High 128. **Bare rock in a steady sun must read as HOT** —
@@ -67,7 +67,9 @@ air's IR down (middle), surface IR up (right). With Earth the up arrow rises fro
 down arrow. The air's exit to space leaves from the middle of the air box; the AIR
 label sits at its right end.
 
-**The thermometer and graph read °C** (the containers still have no numbers). The
+**The graph reads °C; the thermometer has no numbers**, only tick marks (every
+50 °C, longer every 100), like the containers. The °C scale still sets where the
+ticks fall and is what `runAtmosphereTests()` reports. The
 model's temperatures are arbitrary, so the mapping is a calibration, not physics:
 `°C = 4.23 × T − 273` — an **empty box is absolute zero**, bare rock in steady sun is
 150 °C, the lid is 294 °C. (It used to floor at −200 °C, which left no room for a

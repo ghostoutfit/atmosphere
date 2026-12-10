@@ -238,7 +238,7 @@
     </label>
     <div class="divider"></div>
     <label class="chk" for="graphChk" style="width:100px;flex:0 0 100px;">
-      <input type="checkbox" id="graphChk" checked>
+      <input type="checkbox" id="graphChk">
       <span>Graph</span>
     </label>
   </div>
@@ -397,7 +397,7 @@ let tab      = 'air';    // 'none' | 'air' | 'old'
 let level    = 1;        // index into AIR_LEVELS
 let moonOn   = false;    // No atmosphere tab: long day/night cycle
 let earthOn  = false;    // Atmosphere tab: oceans + short day/night cycle
-let showGraph = true;
+let showGraph = false;
 
 let surfaceE = 0;
 let airE     = 0;
@@ -880,7 +880,8 @@ function drawThermometer() {
   ctx.fillStyle = THERM_FLUID; ctx.fill();
   ctx.restore();
 
-  // Ticks every 50 C, numbered every 100; the unit once, above the tube.
+  // Ticks every 50 C, longer every 100. No numbers and no unit: the
+  // thermometer is read by its level, like the containers.
   const tubeTop = top + tubeW / 2;
   for (const c of C_TICKS) {
     const y = tubeBot - (tubeBot - tubeTop) * fillFrac(fromC(c));
@@ -891,9 +892,7 @@ function drawThermometer() {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(255,255,255,' + (long ? 0.38 : 0.22) + ')';
     ctx.stroke();
-    if (long) label(fmtC(c), x + tubeW / 2 + 40, y, 20, 'rgba(190,200,232,0.85)', 'left');
   }
-  label('°C', x, top - 30, 22, 'rgba(190,200,232,0.85)');
 
   label('SURFACE', x, by + r + 44, 20, 'rgba(160,172,210,0.8)');
 }
