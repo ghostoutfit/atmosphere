@@ -336,9 +336,9 @@ let RAD_POWER = 2;
 /* THE MOON CHEATS AT NIGHT. With the Moon on, the ground radiates this many
    times harder while the sun is down -- unnaturally -- so a Moon night reaches
    about -250 C inside our short, not-to-scale Moon day. Daytime is untouched,
-   so noon and every resting temperature stay put. For the first second or so
-   after dusk the flow is above the arrow cap and the IR arrow sits at full
-   width. Dev slider. */
+   so noon and every resting temperature stay put. The boost is in the physics
+   only: the IR arrow is drawn without it, so it does not jump wider at dusk.
+   Dev slider. */
 let MOON_NIGHT_LOSS = 7.5;
 function surfLossBoost() { return (tab === 'none' && moonOn && !sunOn) ? MOON_NIGHT_LOSS : 1; }
 function radRef() { return SUN_POWER / (K_SURF * (1 - returned())); }
@@ -828,8 +828,11 @@ function draw() {
         flowSun, SUN_COLOR, false, SUN_WING);
 
   if (!air) {
-    // IR straight up to space: wider the fuller the ground is.
-    arrow([[L + gW / 2, gTop - 6], [L + gW / 2, SCENE.skyY]], flowUp, IR_COLOR);
+    // IR straight up to space: wider the fuller the ground is. Drawn WITHOUT
+    // the Moon's night boost (see MOON_NIGHT_LOSS), so the arrow narrows
+    // steadily as the ground cools instead of jumping wider at dusk. flowUp
+    // itself keeps the boost: the energy audit reads it.
+    arrow([[L + gW / 2, gTop - 6], [L + gW / 2, SCENE.skyY]], flowUp / surfLossBoost(), IR_COLOR);
   } else {
     // SURFACE IR -> AIR, the share the air catches.
     arrow([[upX(), gTop - 6], [upX(), aBot + 6]], flowUp, IR_COLOR);

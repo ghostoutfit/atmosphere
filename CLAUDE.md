@@ -103,9 +103,11 @@ sharply (bare: 98% of the rise in 6.7 s vs 19.6 s). The price is the other end: 
 body barely radiates, so night cooling drags. **So the Moon cheats:** with Moon on,
 the ground radiates `MOON_NIGHT_LOSS` (7.5×) harder while the sun is down —
 unnatural, on purpose — so a Moon night reaches **−250 °C** inside the short Moon day.
-Daytime is untouched, so noon (144 °C) and all resting temperatures stay put. For ~1 s
-after dusk that flow is over the arrow cap and the IR arrow sits at full width. Dev
-slider, second in the list. Cycles no longer centre exactly on half power, so
+Daytime is untouched, so noon (144 °C) and all resting temperatures stay put. **The
+boost is physics only, not drawn:** the IR arrow is drawn at `flowUp / surfLossBoost()`,
+so at dusk it keeps narrowing with the ground's temperature instead of jumping to full
+width (it used to sit at the arrow cap for ~1 s after dusk). `flowUp` keeps the boost
+because `runEnergyAudit` reads it. Dev slider, second in the list. Cycles no longer centre exactly on half power, so
 `restingAt()` goes through `radInv()` and `settleCycle()` runs RAD_POWER× longer.
 
 **Opening a tab, loading the page, or picking Low/Medium/High starts cold**: surface and air at `START_C`
