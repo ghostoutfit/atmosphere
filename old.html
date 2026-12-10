@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atmosphere (old model)</title>
+<style>
+  :root {
+    --space:   #0b1026;
+    --space2:  #161d3f;
+    --ink:     #f3f6ff;
+    --dim:     #8a93b8;
+    --sun:     #ffd34d;
+    --ground:  #8d6a4a;
+    --air:     #6fd3ff;
+    --hot:     #ff6b4a;
+    --panel:   rgba(255,255,255,0.06);
+    --edge:    rgba(255,255,255,0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--space);
+    color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #wrap {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+  }
+  h1 {
+    font-size: 20px; font-weight: 800; letter-spacing: 0.01em;
+    margin: 4px 0 2px;
+  }
+  .sub { color: var(--dim); font-size: 13px; margin: 0 0 14px; }
+
+  /* ---- the stage ---- */
+  #stageBox {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #070a1c 0%, #0d1430 55%, #121a3c 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.09), 0 18px 50px rgba(0,0,0,0.55);
+  }
+  #stage { display: block; width: 100%; height: auto; }
+
+  /* ---- controls ---- */
+  #controls {
+    display: flex; align-items: center; gap: 14px;
+    margin-top: 14px; padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+  .spacer { flex: 1; }
+  .divider { width: 1px; align-self: stretch; background: var(--edge); }
+
+  button.big {
+    font: inherit; font-weight: 800; font-size: 15px;
+    color: #2a1d00;
+    background: var(--sun);
+    border: none; border-radius: 999px;
+    padding: 10px 0; width: 232px;   /* widest state: "SWITCH TO NIGHTTIME" */
+    text-align: center; white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 18px rgba(255,211,77,0.55);
+    transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+  }
+  button.big.off {
+    color: #c9d0ee;
+    background: #2a3156;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 0 rgba(0,0,0,0);
+  }
+  button.big:active { transform: translateY(1px); }
+
+  .sliderBlock { display: flex; flex-direction: column; gap: 4px; min-width: 260px; }
+  .sliderBlock label {
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .sliderRow { display: flex; align-items: center; gap: 10px; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--air); cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 18px; height: 18px; border: none; border-radius: 50%;
+    background: var(--air); cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
+  }
+  .lcd {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800; font-size: 13px;
+    min-width: 54px; text-align: right;
+    color: var(--ink);
+  }
+
+  #controls2 {
+    display: flex; align-items: center; gap: 14px;
+    margin-top: 10px; padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+  /* Fixed width for the longer of its two labels, so toggling never moves the
+     note beside it. */
+  button.seg {
+    font: inherit; font-weight: 800; font-size: 13px;
+    color: var(--ink);
+    background: rgba(255,255,255,0.08);
+    border: 1px solid var(--edge); border-radius: 999px;
+    padding: 8px 0; width: 190px;
+    text-align: center; white-space: nowrap; cursor: pointer;
+  }
+  button.seg:hover { background: rgba(255,255,255,0.14); }
+  .note2 { color: var(--dim); font-size: 11px; }
+
+  /* The cycle owns the sun; the button stops being a control and just reports. */
+  button.big.readonly { cursor: default; opacity: 0.75; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+
+  .hint { color: var(--dim); font-size: 11px; margin-top: 10px; text-align: center; }
+
+  /* Fixed width so ticking it never shifts the divider to its left. */
+  .chk {
+    display: flex; align-items: center; gap: 9px;
+    width: 196px; flex: 0 0 196px;
+    font-size: 11px; line-height: 1.35; color: var(--dim);
+    letter-spacing: 0.04em; text-transform: uppercase;
+    cursor: pointer; user-select: none;
+  }
+  .chk input {
+    appearance: none; -webkit-appearance: none;
+    width: 20px; height: 20px; flex: 0 0 20px; margin: 0;
+    border-radius: 6px;
+    border: 2px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.05);
+    cursor: pointer; position: relative;
+  }
+  .chk input:checked {
+    background: var(--air);
+    border-color: var(--air);
+    box-shadow: 0 0 10px rgba(111,211,255,0.5);
+  }
+  .chk input:checked::after {
+    content: ''; position: absolute;
+    left: 5px; top: 1px; width: 5px; height: 10px;
+    border: solid #0b1026; border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+  }
+  .chk input:checked + span { color: var(--ink); }
+
+  /* ---- dev panel ---- */
+  #dev {
+    display: none;
+    margin-top: 14px; padding: 14px 16px;
+    background: rgba(255,216,77,0.05);
+    border: 1px solid rgba(255,216,77,0.3);
+    border-radius: 16px;
+  }
+  #dev.on { display: block; }
+  #dev h2 {
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: #ffd84d; margin: 0 0 10px;
+  }
+  #dev .note { color: var(--dim); font-size: 11px; margin: -4px 0 12px; line-height: 1.5; }
+  .devRow {
+    display: grid; grid-template-columns: 210px 1fr 70px;
+    align-items: center; gap: 12px; margin-bottom: 8px;
+  }
+  .devRow span.name { font-size: 12px; color: #e8ecff; }
+  .devRow .lcd { color: #ffd84d; min-width: 0; }
+  .devSub {
+    grid-column: 1 / -1;
+    font-size: 10px; color: var(--dim); margin: -4px 0 10px; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <h1>Atmosphere</h1>
+
+  <div id="stageBox"><canvas id="stage" width="1900" height="1120"></canvas></div>
+
+  <div id="controls">
+    <button id="sunBtn" class="big">SUN IS ON</button>
+    <div class="divider"></div>
+    <div class="spacer"></div>
+    <div class="sliderBlock">
+      <label for="thick">How much atmosphere</label>
+      <div class="sliderRow">
+        <input id="thick" type="range" min="0" max="3" step="1" value="2">
+        <span id="thickLcd" class="lcd" style="min-width:78px;">Medium</span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="divider"></div>
+    <label class="chk" for="windowChk">
+      <input type="checkbox" id="windowChk">
+      <span>Ground can radiate<br>past the air</span>
+    </label>
+  </div>
+
+  <div id="controls2">
+    <label class="chk" for="cycleChk" style="width:150px;flex:0 0 150px;">
+      <input type="checkbox" id="cycleChk">
+      <span>Day / night<br>cycle</span>
+    </label>
+    <div class="divider"></div>
+    <button id="dayLenBtn" class="seg">DAY&nbsp;=&nbsp;1&nbsp;MONTH</button>
+    <span id="dayLenNote" class="note2">a lunar day — 29.5× longer than Earth's</span>
+    <div class="spacer"></div>
+  </div>
+
+  <div id="dev">
+    <h2>Dev — transfer rates</h2>
+    <p class="note">Every rate is energy per second per degree of difference. The model is three
+       pipes and nothing else: the Sun fills the Ground, the Ground and the Air trade until their
+       temperatures match, and the Air leaks to Space. A fourth pipe lets the bare Ground radiate
+       straight to Space, and the atmosphere is what closes it.</p>
+    <div id="devRows"></div>
+    <h2 style="margin-top:16px;">Dev — the buckets</h2>
+    <div id="devRows2"></div>
+  </div>
+
+  <p class="hint">Type <b>dev</b> anywhere on the page for the transfer-rate sliders.</p>
+</div>
+
+<script>
+/* ============================================================================
+   ATMOSPHERE — a Prius-dashboard reading of a planet's energy budget.
+
+   WHAT THIS IS NOT: there is no greenhouse gas here, no infrared window, no
+   absorption spectrum. Those are the real mechanism and they are deliberately
+   out of frame. What is left is the thing that mechanism BUYS you, which is
+   the part a learner can hold: energy moves between places at a rate, and a
+   planet's temperature is whatever balances those rates.
+
+   FOUR PLACES. Two of them hold energy (GROUND, AIR) and two of them do not
+   (SUN is an unlimited source, SPACE an unlimited sink). So there are exactly
+   two numbers of state in the whole simulation:
+
+       groundE, airE        (energy, in arbitrary units)
+
+   and everything you see on the stage is drawn from those two plus the slider.
+
+   TEMPERATURE IS NOT ENERGY. This is the one idea the drawing has to carry, so
+   it carries it geometrically: each bucket's WIDTH is its heat capacity and
+   each bucket's FILL HEIGHT is its temperature. The filled area is the energy.
+   A wide bucket and a narrow bucket at the same fill height hold very different
+   amounts of energy at the same temperature -- which is exactly why a thick
+   atmosphere makes a night less cold without making a day less bright.
+
+       temperature = energy / capacity          (fill height = area / width)
+
+   "Exchange until they are at the same temperature" is then literally what the
+   picture does: two connected vessels level off, and they level off at the same
+   HEIGHT, not at the same amount.
+   ========================================================================= */
+
+/* ---------------------------------------------------------------------------
+   THE RATES. All four are "per second, per degree", so each one is the slope
+   of a pipe and the units all cancel the same way. Dev sliders write these.
+   ------------------------------------------------------------------------ */
+
+let SUN_POWER   = 1000;  // energy/second the Sun puts into the Ground. Not per
+                         // degree -- a star does not care how warm you are.
+
+let K_GROUND_AIR = 100;  // GROUND <-> AIR. The only two-way pipe, and the only
+                         // one that can run backwards: at night the air is the
+                         // warmer of the two and it hands energy back down.
+                         // Wide, so the two buckets track each other closely --
+                         // but NOT infinite, and the gap that leaves is real:
+                         // in daylight energy is flowing THROUGH the ground into
+                         // the air, and a pipe only carries a flow when its two
+                         // ends differ. The levels meet exactly at night, when
+                         // there is nothing left to carry.
+                         //
+                         // IT HAS TO BE WIDE, and that is what matters here.
+                         // The gap is SUN_POWER / this, so at 10 it was 100 --
+                         // an atmosphere DOUBLED the resting temperature, which
+                         // handed the air twice the range to swing through, and
+                         // under a month-long day a thin atmosphere then swung
+                         // MORE than a bare planet (110 against 96). Backwards.
+                         // At 100 the gap is 10, every planet rests at about the
+                         // same temperature, and the only thing an atmosphere
+                         // changes is HOW FAST it gets there -- which is the
+                         // entire claim this sim makes.
+
+let K_AIR_SPACE  = 10;   // AIR -> SPACE, the planet's actual exhaust, running
+                         // day and night, which is why nothing runs away.
+                         // This is its value for the THINNEST air; see the
+                         // slope below.
+
+let K_AIR_SPACE_SLOPE = 0;
+                         // ... optionally slowing as the blanket thickens:
+                         //     rate = K_AIR_SPACE - SLOPE * thickness
+                         //
+                         // SHIPPED AT ZERO, DELIBERATELY. A non-zero slope is
+                         // what used to make each notch warmer than the one
+                         // below, and it is NOT something simple energy
+                         // transfer produces -- it is a hand-placed assumption
+                         // that a thicker atmosphere is a longer way out, which
+                         // is optical depth, which is the greenhouse effect
+                         // wearing different clothes. This sim says it is not
+                         // doing greenhouse, so it should not smuggle it in
+                         // through a constant.
+                         //
+                         // At zero the air settles at the SAME temperature for
+                         // every thickness, and thickness changes only how long
+                         // things take. The slider is still here to explore
+                         // with; it just is not the default.
+
+let K_GROUND_SPACE = 10;   // GROUND -> SPACE *directly*, and ONLY on a bare
+                         // planet. Any atmosphere at all closes this path
+                         // completely -- it does not narrow it.
+                         //
+                         // That is a stronger claim than the old gradual
+                         // blocking, and it is made on purpose: a route that is
+                         // half-open is a route the diagram has to keep drawing
+                         // at half width, and "the air intercepts it" is the
+                         // thing worth being able to see happen in one step.
+                         // Wider than the air's exhaust, so bare rock runs cold.
+
+/* ---------------------------------------------------------------------------
+   THE BUCKETS.
+   ------------------------------------------------------------------------ */
+
+let C_GROUND = 100;      // fixed. The ground is the ground.
+
+let C_AIR_FULL = 1000;   // the air's capacity AT FULL THICKNESS. The slider
+                         // scales this linearly, so "more atmosphere" means a
+                         // literally bigger bucket -- and that, not any trick
+                         // with radiation, is where the stability comes from.
+                         // Twice the bucket is twice as long to fill or empty.
+
+/* The exhaust rate at the current thickness. Floored so a dev slider dragged
+   to an extreme cannot make the planet's only exit close entirely. */
+function airSpaceK() {
+  return Math.max(0.6, K_AIR_SPACE - K_AIR_SPACE_SLOPE * thick);
+}
+
+/* ---------------------------------------------------------------------------
+   THE WINDOW -- a second, narrow way out of the ground that stays open even
+   with air above it, and the UI toggle that opens it.
+
+   WHY IT EXISTS. With it shut, the ground's only exit is the air, and a body
+   whose only exit is into another body cannot get colder than it:
+
+       dTg/dt = -(k/Cg)(Tg - Ta)
+
+   At the instant Tg == Ta the ground's rate of change is exactly zero while
+   the air is still losing to space, so the air falls away beneath it. They
+   touch and never cross, which means the ground/air arrow can never reverse
+   and THE AIR NEVER WARMS THE GROUND AT NIGHT. In reality it does, and the
+   mechanism is exactly this window.
+
+   WHY IT IS A TOGGLE RATHER THAN ALWAYS ON. Opening it costs the clean rule
+   that there is one way out of the ground, and it costs daytime warmth -- an
+   open window is a planet that holds less. Both readings are worth having, so
+   the switch is in the UI next to the atmosphere rather than buried in dev.
+
+   WHY 0.34. The reversal happens only where the ground can cool FASTER than
+   the air, per unit of what each can hold:
+
+       GROUND_WINDOW * K_GROUND_SPACE / C_GROUND  >  airSpaceK() / capAir()
+
+   A thick atmosphere holds a lot and loses slowly, so it wins that comparison
+   easily; a thin one has little capacity and sheds heat fast, so it cannot.
+   The thresholds that bracket the choice are measured, not guessed: Thick
+   needs 0.152, Medium needs 0.279, and Thin would need 0.661, which is out of
+   reach. So anything in 0.28 .. 0.66 reverses at Medium and Thick but not at
+   Thin -- the honest version of the lesson: a thick blanket gives warmth back
+   overnight and a thin one has none to give.
+
+   0.34 rather than the low end of that band because at 0.30 Medium only just
+   crossed, by 0.11 degrees, and an arrow that flips by a hair and then sits
+   there nearly idle does not read as a reversal at all. High in the band is
+   worse: the window swamps the greenhouse effect, and at 0.5 a Thin
+   atmosphere came out COLDER than bare rock again. */
+/* ---------------------------------------------------------------------------
+   THE DAY / NIGHT CYCLE.
+
+   WHY DAY LENGTH IS THE SECOND HALF OF THE WHOLE POINT. A planet's swing is not
+   set by its atmosphere alone -- it is set by how the LENGTH OF ITS DAY compares
+   with how long it takes to heat up and cool down. Give a planet long enough in
+   the dark and it reaches the bottom whatever it is made of; give it a short
+   enough night and it never gets near.
+
+   That is the Moon. Its day is 29.5 Earth days, so each face has a fortnight to
+   come to rest in the sun and another fortnight to come to rest in the dark, and
+   with nothing to hold heat it gets all the way to both ends: about +120 C at
+   noon and -170 C before dawn. Earth, with a 24-hour day and an ocean and an
+   atmosphere, never gets close to either.
+
+   So the toggle is a real ratio, not a label: one month is 29.5 times one day,
+   here as everywhere else. */
+const CYCLE_24H   = 2.7;                 // seconds of sim time for one full day
+const CYCLE_MONTH = CYCLE_24H * 29.5;    // ... and for one lunar day. 79.7s.
+
+let dayNightCycle = false;       // is the sun on a timer?
+let longDay       = true;        // a month rather than 24 hours
+let cyclePhase    = 0;           // seconds into the current cycle
+
+function cyclePeriod() { return longDay ? CYCLE_MONTH : CYCLE_24H; }
+
+/* Sun up for the first half of each cycle. Advanced from the frame loop, so a
+   backgrounded tab cannot fast-forward through a hundred days. */
+function advanceCycle(dt) {
+  if (!dayNightCycle) return;
+  const p = cyclePeriod();
+  cyclePhase = (cyclePhase + dt) % p;
+  sunOn = cyclePhase < p / 2;
+}
+
+let groundWindow = false;        // the toggle; off is the one-arrow model
+let GROUND_WINDOW = 0.34;        // fraction of K_GROUND_SPACE still open
+
+function groundWindowK() {
+  if (thick <= 0) return K_GROUND_SPACE;          // bare: wide open
+  return groundWindow ? GROUND_WINDOW * K_GROUND_SPACE : 0;
+}
+
+/* CONTACT IS ALL OR NOTHING. A thin shell still touches the whole ground, so
+   the exchange pipe is as wide at Thin as at Thick -- what differs between
+   them is how much the air can HOLD, not how well it touches.
+
+   It used to ramp (min(1, thick * 2.5)), and that ramp was the last thing
+   making thickness affect a temperature rather than a timing: at Thin the pipe
+   was narrower, so it needed a bigger gap to carry the same budget, and the
+   ground came out HOTTER at Thin than at Thick. With the ramp gone, every
+   atmosphere settles at exactly the same two temperatures and differs only in
+   how long it takes to get there -- which is the whole claim this sim makes. */
+function airContact(thick) { return thick > 0 ? 1 : 0; }
+
+/* ---------------------------------------------------------------------------
+   STATE
+   ------------------------------------------------------------------------ */
+
+let groundE = 0;
+let airE    = 0;
+let sunOn   = true;
+let thick   = 0.60;         // 0 .. 1, the big slider
+
+/* Live flow readings, set by step() and read by the drawing so the arrows can
+   show the real number instead of a guess. Energy per second, signed for the
+   two-way pipe (positive = ground to air). */
+let flowSunGround   = 0;
+let flowGroundAir   = 0;
+let flowGroundSpace = 0;
+let flowAirSpace    = 0;
+
+function capAir()      { return Math.max(0.0001, C_AIR_FULL * thick); }
+function tempGround()  { return groundE / C_GROUND; }
+function tempAir()     { return thick <= 0 ? 0 : airE / capAir(); }
+
+/* ---------------------------------------------------------------------------
+   THE MODEL. One explicit Euler step, substepped so that cranking a rate
+   slider to its maximum cannot make the exchange pipe overshoot and ring.
+   The stiffest time constant here is the ground/air exchange, so that is what
+   sets the substep count.
+   ------------------------------------------------------------------------ */
+
+function step(dt) {
+  const contact = airContact(thick);
+  const kGA = K_GROUND_AIR * contact;
+
+  // How many substeps keep the fastest pipe stable? Compare dt against the
+  // exchange time constant; 1/4 of it is comfortably inside the stability
+  // limit for explicit Euler on a two-body exchange.
+  const tauGA = 1 / Math.max(1e-6, kGA * (1 / C_GROUND + 1 / capAir()));
+  const n = Math.max(1, Math.min(240, Math.ceil(dt / (tauGA * 0.25))));
+  const h = dt / n;
+
+  let fSG = 0, fGA = 0, fGS = 0, fAS = 0;
+
+  for (let i = 0; i < n; i++) {
+    const tG = tempGround();
+    const tA = tempAir();
+
+    // SUN -> GROUND. Nothing else in the sim is a constant like this; it is
+    // the only term that does not depend on a temperature.
+    const sun = sunOn ? SUN_POWER : 0;
+
+    // GROUND <-> AIR, driven by the DIFFERENCE, which is the whole reason they
+    // settle level: the pipe shuts itself off the moment the heights match.
+    const ga = kGA * (tG - tA);
+
+    // GROUND -> SPACE, direct. Wide open on a bare planet; otherwise only the
+    // window, which is shut unless the toggle opens it.
+    const bare = thick <= 0;
+    const gs = groundWindowK() * tG;
+
+    // AIR -> SPACE, always, and proportional to how warm the air is.
+    const as = bare ? 0 : airSpaceK() * tA;
+
+    groundE += (sun - ga - gs) * h;
+    airE    += (ga - as) * h;
+
+    // Energy cannot go below nothing. In practice the pipes shut off as the
+    // temperature falls so this never bites, but a slammed dev slider can
+    // outrun the substepping and we would rather clamp than draw a negative
+    // bucket.
+    if (groundE < 0) groundE = 0;
+    if (airE    < 0) airE    = 0;
+
+    fSG += sun; fGA += ga; fGS += gs; fAS += as;
+  }
+
+  flowSunGround   = fSG / n;
+  flowGroundAir   = fGA / n;
+  flowGroundSpace = fGS / n;
+  flowAirSpace    = fAS / n;
+}
+
+/* THE FOUR NOTCHES. A continuous slider invited reading the percentage as the
+   quantity that matters; it is not, and four named atmospheres are four cases
+   to compare rather than a number to tune. */
+const THICKNESS_NOTCHES = [
+  { name: 'None',   value: 0    },
+  { name: 'Thin',   value: 1 / 3 },
+  { name: 'Medium', value: 2 / 3 },
+  { name: 'Thick',  value: 1    }
+];
+
+/* Where this atmosphere ENDS UP, solved rather than simulated.
+
+   At rest every joule the Sun delivers is leaving again, so the exits are
+   carrying exactly SUN_POWER and each temperature follows from its own exit:
+
+       bare:   SUN = K_GROUND_SPACE * tGround
+       air:    SUN = airSpaceK()    * tAir          (the only way out)
+               SUN = kGA * (tGround - tAir)         (all of it passes through)
+
+   The second pair is why the ground sits a little above the air in daylight:
+   the exchange pipe can only carry the whole budget if its two ends differ by
+   exactly that much. Returns null at night, which has no steady state above
+   zero. */
+function steadyStateAt(power) {
+  if (thick <= 0) return { g: (power / K_GROUND_SPACE) * C_GROUND, a: 0 };
+
+  const kas = airSpaceK();
+  const kGA = K_GROUND_AIR * airContact(thick);
+  const w   = groundWindowK();
+
+  /* The air's own balance says everything it receives it re-radiates, so the
+     exchange pipe carries exactly what the air loses:   ga = kas * tAir.
+     That fixes the gap:                                 tG  = tA + ga / kGA.
+     The ground's balance then has one unknown left:
+         SUN = ga + w*tG = tA * (kas + w + w*kas/kGA)                       */
+  const tA = power / (kas + w + w * kas / kGA);
+  const tG = tA + (kas * tA) / kGA;
+  return { g: tG * C_GROUND, a: tA * capAir() };
+}
+
+/* WHICH RESTING STATE TO LAND ON depends on the regime, not just on whether the
+   sun happens to be up this instant.
+
+   Under a cycle the planet is not heading for the daytime state -- it is
+   heading for the state that HALF POWER produces, because the sun is only on
+   for half of every cycle. Every flux in the model is linear in temperature, so
+   the time-average of the response to a square wave is exactly the response to
+   the average input. That makes SUN_POWER/2 the true centre of the oscillation,
+   not an approximation of it.
+
+   Landing on the daytime state instead was a real bug: switching the cycle on
+   left the planet high and it then spent minutes sliding down to the cycle's
+   mean. At Thick the time constant is ~110s, so what you saw was not an
+   oscillation about a steady average but a long downward trend with a ripple
+   on it. */
+function steadyState() {
+  if (dayNightCycle) return steadyStateAt(SUN_POWER / 2);
+  if (!sunOn) return null;
+  return steadyStateAt(SUN_POWER);
+}
+
+/* Changing the atmosphere JUMPS to that atmosphere's resting state instead of
+   letting it settle. The question the notches ask is "what kind of planet is
+   this?", and watching two minutes of transient on the way to the answer buries
+   it -- worse, the transient after a change looks like a result and is not one.
+
+   At night there is no resting state above zero, so the temperatures are kept
+   as they are and only the container is resized, holding the air's TEMPERATURE
+   across the change rather than its energy. Otherwise switching the atmosphere
+   in the dark would crash the whole planet to zero, which is a real steady
+   state and a useless thing to show. */
+/* LANDING ON THE MEAN IS NOT ENOUGH UNDER A CYCLE. The cycle's resting state at
+   dawn is its MINIMUM, not its average -- start at the average and the whole
+   first cycle runs hot by roughly the amplitude, which measured as 6 to 10
+   degrees of downward drift before it settled.
+
+   For one body that minimum has a closed form; for two coupled bodies it does
+   not, so rather than derive it the sim just runs the cycle silently until the
+   transient has decayed and hands over at dawn. Six time constants, rounded up
+   to a whole number of cycles so it finishes exactly at daybreak.
+
+   Costs about 33,000 steps in the worst case (a thick atmosphere on a 24-hour
+   day, where one time constant is forty days long), which is a few
+   milliseconds, once, when a control is touched. */
+function settleCycle() {
+  if (!dayNightCycle) return;
+  const p   = cyclePeriod();
+  const cap = C_GROUND + (thick > 0 ? capAir() : 0);
+  const k   = thick > 0 ? airSpaceK() : K_GROUND_SPACE;
+  const tau = cap / Math.max(0.1, k);
+  const cycles = Math.min(600, Math.max(1, Math.ceil((8 * tau) / p)));
+
+  /* Same step size the live loop uses. At 0.02 the settled state differed from
+     the one the running sim then produced by enough to show as a last half
+     degree of drift -- explicit Euler lands in a slightly different place at a
+     different step size, so the settle has to integrate the same way. */
+  const h = 0.01, N = Math.max(1, Math.round(p / h));
+  cyclePhase = 0; sunOn = true;
+  for (let c = 0; c < cycles; c++) for (let i = 0; i < N; i++) { advanceCycle(h); step(h); }
+  cyclePhase = 0; sunOn = true;       // hand over at dawn, exactly
+}
+
+function setThickness(next) {
+  const tAprev = thick > 0 ? tempAir() : 0;
+  thick = next;
+
+  /* THE GRAPH STARTS OVER. What came before is a different planet's history,
+     and leaving it on screen invites reading the step between them as
+     something that happened rather than as a change of subject. */
+  history.length = 0;
+  histAccum = 0;
+
+  const eq = steadyState();
+  if (eq) { groundE = eq.g; airE = eq.a; }
+  else    { airE = thick > 0 ? tAprev * capAir() : 0; }
+
+  settleCycle();
+  history.length = 0; histAccum = 0;   // again: settling moved it
+}
+
+/* ===========================================================================
+   DRAWING
+   ========================================================================= */
+
+const cv  = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+/* The stage is authored at 1900x1120 and scaled by CSS, so every number below
+   is in those units and the layout never has to care about the window. */
+
+/* THE SCHEMATIC IS A PLANET, NOT A CHART. Ground below, air above it, space
+   above that -- the arrangement anyone already has in their head.
+
+   There is NO Y AXIS. An earlier build stood the two containers side by side
+   on a shared degree scale, so that equal temperatures drew at equal heights
+   and "they level off" was visible as one unbroken line. That reading is given
+   up here on purpose. Height on this screen means nothing measurable: it is
+   just where a thing sits in the sky.
+
+   What each container still says, honestly:
+       its SIZE        -- how much it can hold (the air grows with the slider)
+       its FILL LEVEL  -- how warm it is
+   and the arrows between them say how fast energy is moving and which way. */
+/* THREE COLUMNS: the schematic, a thermometer, a graph. The schematic gave up
+   both height and width to make room, and the containers are half as thick as
+   they were. The gap between them did NOT shrink with them -- at rest the
+   ground/air arrow carries the whole budget, so it is as wide as any arrow on
+   screen, and it needs a run long enough to read as a flow rather than a blob. */
+const SCENE = {
+  left:        300,
+  right:       900,
+  airBotMax:   650,     // the air rests here and grows UPWARD with the slider
+  airTopMin:   450,     // ... reaching here at Thick
+  groundTop:   830,
+  groundBot:   950,
+  sunX:        150,
+  sunY:        170,     // lifted to make room below: the rays reach 36px past
+  sunR:         72,     // the disc, and the label has to clear THEM, not it
+
+  skyY:        140,     // where an arrow to space ends
+
+  thermX:     1060,     // thermometer centre line
+  thermTop:    250,
+  thermBulb:   900,     // centre of the bulb
+  thermR:       48,
+
+  graphL:     1230,
+  graphR:     1850,
+  graphT:      250,
+  graphB:      950
+};
+
+/* The three columns energy leaves by. OUT_X is the ground's main exit -- into
+   the air when there is air, all the way to space when there is not. DIRECT_X
+   is the window, which only appears when the toggle is on AND there is air for
+   it to pass behind; on a bare planet there is nothing to pass behind and the
+   route is just OUT_X. */
+const OUT_X      = 500;
+const DIRECT_X   = 690;
+const AIRSPACE_X = 840;
+
+/* FULL FILL -- the top of every container, the thermometer and the graph.
+
+   It is headroom, not a maximum the model approaches. At 90 the hottest state
+   (Thick, window shut, 82.3) filled 91% of its container and read as pinned
+   against the ceiling, which makes a reading look clipped even when nothing is
+   clipping. At 120 the same state sits at 69% and the thermometer at 62%, so
+   there is visibly somewhere left to go.
+
+   IT IS NOT INDEPENDENT. It has to sit above the hottest state the constants
+   produce, and that state is roughly SUN_POWER / (K_AIR_SPACE - SLOPE). Change
+   the Sun or the exhaust and this moves, or fillFrac clamps and the fills
+   really are pinned -- which is exactly what happened at 120 when the Sun went
+   to 1000: Thick settled at 131.6 and sat flat against the ceiling. */
+const T_SCALE = 140;
+
+/* ONE NEUTRAL FILL FOR BOTH CONTAINERS. Temperature used to drive the colour,
+   down a hand-picked ramp that took three tries to keep out of green. It is
+   gone, and the note below is kept only in case colour is ever wanted again.
+
+   The reason it went: with colour AND height both tracking temperature, the
+   two containers were being compared on two channels at once, and colour is
+   the louder one -- a full orange air beside a full orange ground looked like
+   a match whatever their levels were doing. Height is the honest channel here
+   because it is the one that also shows capacity. One quantity, one encoding.
+
+   IF COLOUR EVER COMES BACK: green is the hazard and it got in three separate
+   ways. A straight RGB line from blue to yellow passes through a muddy
+   grey-green. Sweeping hue from 205 to 12 passes through 120, green at full
+   saturation -- a 50-degree planet came out the colour of a lawn. And explicit
+   stops still failed when the cold one was CYAN, because cyan -> cream has
+   green high and blue falling at both ends, so the midpoint landed on pale
+   sage. The rule that works: green can only win where blue has already dropped
+   and red has not yet risen, so keep blue dominant all the way to the midpoint
+   -- periwinkle, not cyan. */
+
+/* FULLY OPAQUE, both of them. The containers are solid objects, not tinted
+   glass, because they have to OCCLUDE: the ground's direct route to space
+   passes BEHIND the air when the window is open, and "behind" only reads if
+   the thing in front actually hides it. At 0.88 and 0.9 the arrow showed
+   faintly through both the empty part and the fill, which looks like a
+   rendering accident rather than depth. */
+const FILL_COLOR  = 'rgb(224,232,250)';
+const BOX_BACK    = 'rgb(13,19,44)';
+const SHELL_COLOR = 'rgba(255,255,255,0.4)';
+const THERM_FLUID = 'rgb(230,52,40)';
+
+const OUT_COLOR = 'rgba(130,226,255,0.95)';
+
+function fillFrac(t) { return Math.max(0, Math.min(1, t / T_SCALE)); }
+
+/* THE WHOLE PLANET'S TEMPERATURE, which is what the thermometer and the graph
+   both read. Not the average of the two numbers -- that would weigh a sliver of
+   atmosphere the same as the entire ground. It is the total energy over the
+   total capacity, so each container counts for as much as it can hold:
+
+       (groundE + airE) / (C_GROUND + capAir())
+
+   At None there is no air term at all, and this is just the ground. */
+function tempAll() {
+  return (groundE + airE) / (C_GROUND + (thick > 0 ? capAir() : 0));
+}
+
+/* The graph's memory. Sampled on a fixed interval rather than per frame, so the
+   trace means the same thing on a fast display as on a slow one. */
+const HIST_DT   = 0.25;          // seconds between samples
+const HIST_SPAN = 90;            // seconds held. A night's half-life is around
+                                 // 15s at the thickest, so a longer window
+                                 // squashes the one shape worth looking at.
+const HIST_MAX  = Math.round(HIST_SPAN / HIST_DT);
+const history   = [];
+let histAccum = 0;
+
+function recordHistory(dt) {
+  histAccum += dt;
+  while (histAccum >= HIST_DT) {
+    histAccum -= HIST_DT;
+    history.push(tempAll());
+    if (history.length > HIST_MAX) history.shift();
+  }
+}
+function airH()      { return (SCENE.airBotMax - SCENE.airTopMin) * thick; }
+function airTop()    { return SCENE.airBotMax - airH(); }
+
+function roundRect(x, y, w, h, r) {
+  const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x,     y + h, rr);
+  ctx.arcTo(x,     y + h, x,     y,     rr);
+  ctx.arcTo(x,     y,     x + w, y,     rr);
+  ctx.closePath();
+}
+
+/* --- stars, drawn once into a pattern-ish fixed list so they do not crawl --- */
+const STARS = [];
+(function seedStars() {
+  let s = 12345;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 140; i++) {
+    STARS.push({ x: rnd() * W, y: rnd() * (SCENE.airTopMin - 30), r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
+  }
+})();
+
+/* ===========================================================================
+   ARROWS
+
+   Every transfer is an arrow and every arrow is always on screen, because the
+   set of paths energy CAN take is part of what the diagram teaches -- an arrow
+   that vanishes when its rate hits zero takes the lesson with it. A path
+   carrying nothing is drawn as a hollow outline: still there, visibly idle.
+
+   THICKNESS IS THE RATE. That is the only quantity the shape encodes, so the
+   mapping is linear and shared by all four arrows -- otherwise two arrows of
+   equal width would mean different things and the picture would be lying.
+   ========================================================================= */
+
+const ARROW_MIN = 3;      // a path carrying almost nothing
+const ARROW_MAX = 78;     // the Sun at full power, the largest rate here
+const ARROW_PER_UNIT = 0.0714;  // px of width per unit of energy/second
+
+/* EVERY RATE HERE IS A TEMPERATURE TIMES A CONSTANT, except the Sun's, so the
+   arrows narrow as things cool and that is the point:
+
+       ground -> space  =  groundWindowK() * tGround
+       air    -> space  =  airSpaceK()     * tAir
+       ground <-> air   =  kGA * (tGround - tAir)
+       sun    -> ground =  SUN_POWER            <- the only constant, because a
+                                                   star does not care how warm
+                                                   you are
+
+   THE RANGE IS DELIBERATELY HUGE. An earlier pass ran 7px to 34px, which made
+   a tenfold drop in flow a threefold change in width -- true, and nearly
+   invisible. Watching a bare planet cool from 35 degrees to 4, the arrow went
+   from 34px to 10px and read as "still going". Now the same cooling runs 75px
+   down to 11px and reads as the thing shutting off, which is what it is.
+
+   THE CAP IS NOT SUPPOSED TO BE REACHED. Width stops being the rate the moment
+   two different flows draw the same number of pixels, so ARROW_MAX must sit
+   above everything the model can produce -- and the largest flow the model can
+   produce is SUN_POWER, because at rest every joule the Sun delivers is leaving
+   again through one pipe or another.
+
+   So ARROW_PER_UNIT is pinned to SUN_POWER, not chosen freely: it clips above
+   1050 against a Sun of 1000, which is 5% of headroom for transients. Change
+   SUN_POWER and this has to move with it or the arrows start lying. */
+function arrowWidth(rate) {
+  return Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * ARROW_PER_UNIT);
+}
+
+/* FLOWCHART ELBOWS. An arrow has to START ON THE THING THAT SENDS THE ENERGY --
+   a straight shaft could not leave the ground, get around the atmosphere and
+   reach space, so it floated off to one side unattached and the diagram stopped
+   saying where the energy came from.
+
+   So the arrows turn corners, but they turn them the way a flowchart does:
+   straight runs, right angles, a small fillet on each corner. A freehand curve
+   sweeps through space the diagram has not reserved and reads as a trajectory
+   -- as if the energy travelled along that arc. A right angle reads as what it
+   is: a connection between two boxes, routed around what is in the way. */
+
+const ELBOW_R = 55;       // corner fillet. This is the CENTRELINE radius, so a
+                          // 78px shaft rounding a 26px corner had an inner edge
+                          // radius below zero and folded in on itself.
+
+/* THE HEAD IS A FIXED SIZE, THE SHAFT IS NOT. Width alone carries the rate, so
+   the head must not also grow with it -- scaling both made a strong flow read
+   as roughly twice the quantity it was, because area goes up as the square of
+   a length and the eye reads area. A constant head is just punctuation: it
+   says which way, not how much.
+
+   It only gives way at the bottom of the range, where a full-size head on a
+   hairline shaft looks like a pin and stops reading as an arrow at all. Below
+   HEAD_KNEE it shrinks with the shaft, down to half size at the idle width. */
+const HEAD_LEN  = 54;     // along the arrow
+const HEAD_HALF = 46;     // across it
+const HEAD_KNEE = 34;     // shaft width above which the head is full size
+
+function headScale(w) {
+  const k = (w - ARROW_MIN) / (HEAD_KNEE - ARROW_MIN);
+  return 0.4 + 0.6 * Math.max(0, Math.min(1, k));
+}
+/* One arrow along a list of waypoints. A NEGATIVE rate reverses the list, which
+   is how the ground/air arrow turns over at night with no special case at the
+   call site. */
+function arrow(pts, rate, color) {
+  const idle = Math.abs(rate) < 1.5;
+  const p = rate < 0 ? pts.slice().reverse() : pts;
+  const n = p.length;
+  if (n < 2) return;
+
+  const w = arrowWidth(idle ? 0 : rate);
+
+  // the final run decides where the head goes and which way it points
+  let dx = p[n - 1][0] - p[n - 2][0], dy = p[n - 1][1] - p[n - 2][1];
+  const runLen = Math.hypot(dx, dy);
+  if (runLen < 8) return;
+  dx /= runLen; dy /= runLen;
+  const hs   = headScale(w);
+  const head = Math.min(runLen * 0.85, HEAD_LEN * hs);
+  const tipX = p[n - 1][0],        tipY = p[n - 1][1];
+  const baseX = tipX - dx * head,  baseY = tipY - dy * head;
+  // never narrower than the shaft it caps, or the arrow grows a collar
+  const hw = Math.max(HEAD_HALF * hs, w * 0.5 + 12);
+  const nx = -dy, ny = dx;
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap  = 'butt';
+
+  function shaft() {
+    ctx.beginPath();
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n - 1; i++) ctx.arcTo(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], ELBOW_R);
+    ctx.lineTo(baseX, baseY);
+  }
+  function headPath() {
+    ctx.beginPath();
+    ctx.moveTo(baseX + nx * hw, baseY + ny * hw);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(baseX - nx * hw, baseY - ny * hw);
+    ctx.closePath();
+  }
+
+  /* A route carrying nothing is DRAWN NOTHING. An earlier build drew it as a
+     hollow dashed outline, on the theory that the set of available paths is
+     itself worth teaching. In practice the ghost read as a fifth thing
+     happening -- faint, dotted, but present -- and at night the empty sky made
+     the point better than a dotted line to a sun that was not there. */
+  if (idle) return;
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  shaft(); ctx.stroke();
+  ctx.fillStyle = color;
+  headPath(); ctx.fill();
+
+  /* Dashes sliding along the shaft, at a speed set by the same rate the width
+     already shows. No new information -- it makes the number read as motion
+     rather than as a shape. */
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = Math.max(2, w * 0.3);
+  ctx.setLineDash([16, 30]);
+  ctx.lineDashOffset = -tNow * Math.min(220, 40 + Math.abs(rate) * 0.3);
+  shaft(); ctx.stroke();
+  ctx.restore();
+  ctx.setLineDash([]);
+}
+
+function label(text, x, y, size, color, align) {
+  ctx.font = '800 ' + size + 'px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+  ctx.textAlign = 'left';
+}
+
+let tNow = 0;
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  const tG = tempGround(), tA = tempAir();
+  const L = SCENE.left, R = SCENE.right, wBox = R - L;
+  const aTop = airTop(), aH = airH();
+  const gTop = SCENE.groundTop, gBot = SCENE.groundBot;
+  const hasAir = thick > 0.002;
+
+  /* ---------- SPACE ---------- */
+  for (const st of STARS) {
+    ctx.globalAlpha = st.a * (0.6 + 0.4 * Math.sin(tNow * 1.3 + st.ph));
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  label('SPACE', (L + R) / 2 + 60, 62, 30, 'rgba(180,192,230,0.72)');
+
+  /* ---------- SUN ----------
+     At night it is not there at all -- no disc, no rays, no word. A dimmed sun
+     still occupies the corner and still looks like a source, so the eye keeps
+     checking it. The button carries DAYTIME / NIGHTTIME. */
+  if (sunOn) {
+    ctx.save();
+    ctx.translate(SCENE.sunX, SCENE.sunY);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.2832 + tNow * 0.18;
+      const r0 = SCENE.sunR + 15, r1 = SCENE.sunR + 36;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,211,77,0.85)';
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(0, 0, 8, 0, 0, SCENE.sunR);
+    g.addColorStop(0, '#fff6c9'); g.addColorStop(0.6, '#ffd34d'); g.addColorStop(1, '#ffa71f');
+    ctx.beginPath(); ctx.arc(0, 0, SCENE.sunR, 0, 6.2832);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+
+  /* The state is named where it happens, in the sun's corner, whether or not
+     there is a sun there to name. It sits between the disc and the start of
+     the sun's arrow -- the one gap in that column wide enough for it. */
+  label(sunOn ? 'DAYTIME' : 'NIGHTTIME',
+        SCENE.sunX, SCENE.sunY + SCENE.sunR + 38, 30,
+        sunOn ? '#ffd34d' : 'rgba(150,163,205,0.85)');
+
+  /* ---------- a container ----------
+     Size is how much it holds; fill level is how warm it is. The fill is flat
+     and neutral: a sloshing surface said "liquid", and colour used to track
+     temperature too, which meant the two containers were compared on two
+     channels at once. One quantity, one encoding. */
+  function container(x, y, w, h, t, name) {
+    if (h < 3) return;
+    const r = Math.min(20, h / 2);
+    roundRect(x, y, w, h, r);
+    ctx.fillStyle = BOX_BACK; ctx.fill();
+    ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+
+    const fh = h * fillFrac(t);
+    if (fh > 1) {
+      ctx.save();
+      roundRect(x, y, w, h, r); ctx.clip();
+      const top = y + h - fh;
+      ctx.fillStyle = FILL_COLOR;
+      ctx.fillRect(x, top, w, fh);
+      ctx.beginPath();
+      ctx.moveTo(x, top); ctx.lineTo(x + w, top);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
+      ctx.restore();
+    }
+
+    /* The name sits ABOVE the container, not in it. Inside, it had to be
+       legible against both the dark empty part and the light filled part, and
+       the fill line crosses the middle at some point in every run -- there is
+       no one colour that works on both. */
+    label(name, x + 4, y - 20, 24, 'rgba(170,182,220,0.85)', 'left');
+  }
+
+  /* ---------- the direct route, drawn BEHIND the air ----------
+     Drawn before the containers so the air box covers it where they overlap.
+     The route goes from the ground straight up to space whether or not there
+     is air in the way; when there is, it disappears into the atmosphere and
+     comes out above it, which is the whole claim the window is making. */
+  if (hasAir && flowGroundSpace > 0) {
+    arrow([[DIRECT_X, gTop - 6], [DIRECT_X, SCENE.skyY]], flowGroundSpace, OUT_COLOR);
+  }
+
+  if (hasAir) container(L, aTop, wBox, aH, tA, 'AIR');
+  container(L, gTop, wBox, gBot - gTop, tG, 'GROUND');
+
+  /* ---------- the arrows ---------- */
+
+  // SUN -> GROUND. Down the outside, then in through the ground's left face.
+  arrow([[SCENE.sunX, SCENE.sunY + SCENE.sunR + 86],
+         [SCENE.sunX, (gTop + gBot) / 2],
+         [L + 2,      (gTop + gBot) / 2]],
+        flowSunGround, 'rgba(255,200,64,0.95)');
+
+  // GROUND <-> AIR. One straight run across the gap, and it flips at night.
+  if (hasAir) {
+    arrow([[OUT_X, gTop - 6], [OUT_X, SCENE.airBotMax + 6]], flowGroundAir, OUT_COLOR);
+  }
+
+  /* GROUND -> SPACE, direct, and ONLY on a bare planet.
+     IT IS THE SAME ARROW AS GROUND -> AIR: same column, same direction, same
+     colour -- it just carries on past where the air would have been, because
+     there is no air. Energy leaving the ground upward is one idea, and the only
+     question a notch asks is what it runs into. */
+  if (!hasAir) {
+    arrow([[OUT_X, gTop - 6], [OUT_X, SCENE.skyY]], flowGroundSpace, OUT_COLOR);
+  }
+
+  // AIR -> SPACE, straight up out of the top of the atmosphere.
+  if (hasAir) {
+    arrow([[AIRSPACE_X, aTop - 6], [AIRSPACE_X, SCENE.skyY]], flowAirSpace, 'rgba(165,180,255,0.95)');
+  }
+
+  drawThermometer();
+  drawGraph();
+}
+
+/* ===========================================================================
+   THE THERMOMETER -- the whole planet, ground and air weighed by what each can
+   hold. The schematic says where the energy is; this says what it adds up to.
+   ========================================================================= */
+
+function drawThermometer() {
+  const x = SCENE.thermX, top = SCENE.thermTop, by = SCENE.thermBulb, r = SCENE.thermR;
+  const tubeW = 34, tubeBot = by - r * 0.3;
+  const t = tempAll(), f = fillFrac(t);
+
+  // glass
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - tubeW / 2, tubeBot);
+  ctx.lineTo(x - tubeW / 2, top + tubeW / 2);
+  ctx.arc(x, top + tubeW / 2, tubeW / 2, Math.PI, 0);
+  ctx.lineTo(x + tubeW / 2, tubeBot);
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4;
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, by, r, 0, 6.2832);
+  ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+
+  /* Mercury is RED, and it is the one coloured thing left on the stage. The
+     containers gave up colour because they were already saying temperature
+     with height; a thermometer says it with height ALONE, so the colour is
+     free -- and red is what a thermometer is, which saves the label. The bulb
+     is always full; the column does the reading. */
+  const colTop = tubeBot - (tubeBot - (top + tubeW / 2)) * f;
+  ctx.beginPath(); ctx.arc(x, by, r - 7, 0, 6.2832);
+  ctx.fillStyle = THERM_FLUID; ctx.fill();
+  roundRect(x - tubeW / 2 + 7, colTop, tubeW - 14, tubeBot - colTop + 10, (tubeW - 14) / 2);
+  ctx.fillStyle = THERM_FLUID; ctx.fill();
+  ctx.restore();
+
+  // ticks, unnumbered: this is a reading to compare, not one to look up
+  for (let i = 0; i <= 6; i++) {
+    const y = tubeBot - (tubeBot - (top + tubeW / 2)) * (i / 6);
+    const long = i % 2 === 0;
+    ctx.beginPath();
+    ctx.moveTo(x + tubeW / 2 + 8, y);
+    ctx.lineTo(x + tubeW / 2 + (long ? 30 : 18), y);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,' + (long ? 0.38 : 0.22) + ')';
+    ctx.stroke();
+  }
+
+  label('WHOLE PLANET', x, by + r + 44, 20, 'rgba(160,172,210,0.8)');
+}
+
+/* ===========================================================================
+   THE GRAPH -- the same number, against time. The thermometer says where the
+   planet is; this says where it has been, which is the only way a NIGHT is
+   visible as a shape rather than as a slow surprise.
+   ========================================================================= */
+
+function drawGraph() {
+  const l = SCENE.graphL, r = SCENE.graphR, t = SCENE.graphT, b = SCENE.graphB;
+
+  roundRect(l, t, r - l, b - t, 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fill();
+  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+
+  // gridlines on the same quarters as the thermometer's long ticks
+  ctx.save();
+  ctx.setLineDash([4, 14]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  for (let i = 1; i < 4; i++) {
+    const y = b - (b - t) * (i / 4);
+    ctx.beginPath(); ctx.moveTo(l + 14, y); ctx.lineTo(r - 14, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  if (history.length > 1) {
+    /* One sample is always the same width, so time never rescales. The trace
+       FILLS LEFT TO RIGHT and only starts scrolling once it reaches the right
+       edge, which is when the buffer begins dropping its oldest sample.
+       Anchoring it to the right instead left the panel empty for the first
+       minute and a half, with the line creeping in from the corner. */
+    const px = (x) => l + 14 + (x / (HIST_MAX - 1)) * (r - l - 28);
+    const py = (v) => b - 14 - fillFrac(v) * (b - t - 28);
+
+    ctx.save();
+    roundRect(l, t, r - l, b - t, 18); ctx.clip();
+    ctx.beginPath();
+    for (let i = 0; i < history.length; i++) {
+      const x = px(i), y = py(history[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = FILL_COLOR;
+    ctx.stroke();
+    ctx.restore();
+
+    // the live end, so the eye can find "now" without hunting
+    const n = history.length - 1;
+    ctx.beginPath(); ctx.arc(px(n), py(history[n]), 8, 0, 6.2832);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+  }
+
+  label('TIME', (l + r) / 2, b + 36, 20, 'rgba(160,172,210,0.8)');
+}
+
+/* ===========================================================================
+   LOOP
+   ========================================================================= */
+
+let last = performance.now();
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;              // a backgrounded tab must not fast-forward
+  tNow += dt;
+  advanceCycle(dt);
+  step(dt);
+  recordHistory(dt);
+  syncSunBtn();
+  draw();
+  syncState();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ===========================================================================
+   CONTROLS
+   ========================================================================= */
+
+const sunBtn  = document.getElementById('sunBtn');
+const thickEl = document.getElementById('thick');
+const thickLcd= document.getElementById('thickLcd');
+
+sunBtn.addEventListener('click', () => {
+  if (dayNightCycle) return;          // the timer owns the sun
+  sunOn = !sunOn;
+  syncSunBtn();
+});
+/* The button says what pressing it DOES, not what is currently true -- the
+   stage already says that, beside the sun. A control labelled with the state
+   it is in has to be read twice: once to see where you are, once to work out
+   that pressing it takes you somewhere else.
+
+   Unless the cycle is running it, in which case pressing it does nothing and
+   it goes back to simply reporting. Called every frame, but it only touches
+   the DOM when something actually changed. */
+let btnWas = null;
+function syncSunBtn() {
+  const want = dayNightCycle ? (sunOn ? 'DAYTIME' : 'NIGHTTIME')
+                             : (sunOn ? 'SWITCH TO NIGHTTIME' : 'SWITCH TO DAYTIME');
+  if (want === btnWas) return;
+  btnWas = want;
+  sunBtn.textContent = want;
+  sunBtn.classList.toggle('off', !sunOn);
+  sunBtn.classList.toggle('readonly', dayNightCycle);
+}
+syncSunBtn();
+
+/* The slider's value IS the notch index, so it can only land on one. */
+function applyNotch() {
+  const n = THICKNESS_NOTCHES[Math.max(0, Math.min(3, +thickEl.value))];
+  setThickness(n.value);
+  thickLcd.textContent = n.name;
+}
+thickEl.addEventListener('input', applyNotch);
+applyNotch();
+
+/* Opening or shutting the window is as much a change of planet as changing the
+   atmosphere, so it lands on the new steady state and clears the graph the
+   same way a notch does. */
+const windowChk = document.getElementById('windowChk');
+windowChk.addEventListener('change', () => {
+  groundWindow = windowChk.checked;
+  setThickness(thick);
+});
+windowChk.checked = groundWindow;
+
+/* Starting the cycle begins at dawn rather than wherever the phase happened to
+   be left, so two runs started the same way look the same. The graph clears
+   for the same reason it clears on a notch: what came before is a different
+   experiment. */
+const cycleChk  = document.getElementById('cycleChk');
+const dayLenBtn = document.getElementById('dayLenBtn');
+const dayLenNote= document.getElementById('dayLenNote');
+
+/* Starting the cycle begins at dawn rather than wherever the phase was left, so
+   two runs started the same way look the same -- and lands on the cycle's own
+   resting state, so the trace oscillates about a flat average from the first
+   second instead of drifting towards one. */
+cycleChk.addEventListener('change', () => {
+  dayNightCycle = cycleChk.checked;
+  cyclePhase = 0;
+  sunOn = true;
+  setThickness(thick);              // re-lands, and clears the graph
+});
+cycleChk.checked = dayNightCycle;
+
+dayLenBtn.addEventListener('click', () => {
+  longDay = !longDay;
+  cyclePhase = 0;
+  if (dayNightCycle) sunOn = true;
+  setThickness(thick);
+  syncDayLen();
+});
+function syncDayLen() {
+  dayLenBtn.innerHTML = longDay ? 'DAY&nbsp;=&nbsp;1&nbsp;MONTH' : 'DAY&nbsp;=&nbsp;24&nbsp;HOURS';
+  dayLenNote.textContent = longDay ? 'a lunar day — 29.5× longer than an Earth day'
+                                   : 'an Earth day';
+}
+syncDayLen();
+
+/* The warming/cooling chip is gone. The arrows already say it -- in is wider
+   than out, or it is not -- and a word that repeats the picture is one more
+   thing to read. */
+function syncState() {}
+
+/* ===========================================================================
+   DEV PANEL — type "dev"
+   ========================================================================= */
+
+const DEV_ROWS = [
+  { id: 'kGA', name: 'Ground ↔ Air',        min: 0, max: 80,  step: 0.5, get: () => K_GROUND_AIR,   set: v => K_GROUND_AIR = v,
+    sub: 'How fast the two buckets level off with each other. Zero disconnects them: the air then just sits there losing whatever it already had.' },
+  { id: 'kGS', name: 'Ground → Space',      min: 0, max: 40,  step: 0.5, get: () => K_GROUND_SPACE, set: v => K_GROUND_SPACE = v,
+    sub: 'The bare-rock pipe, and it exists at None only — any atmosphere shuts it completely. This one alone sets the None equilibrium: Sun power divided by this.' },
+  { id: 'kAS', name: 'Air → Space (thin)',  min: 0, max: 40,  step: 0.5, get: () => K_AIR_SPACE,    set: v => K_AIR_SPACE = v,
+    sub: 'The exhaust at the thinnest air, and with any atmosphere at all it is the only way out. Keep it below Ground → Space or an atmosphere will cool the planet instead of warming it.' },
+  { id: 'kASs', name: '… slower per thickness', min: 0, max: 14, step: 0.1, get: () => K_AIR_SPACE_SLOPE, set: v => K_AIR_SPACE_SLOPE = v,
+    sub: 'How much the exhaust slows as the blanket thickens. This is the whole of why Thick is warmer than Thin; at 0 all three atmospheres settle at the same temperature and differ only in how long they take.' }
+];
+
+const DEV_ROWS2 = [
+  { id: 'sun', name: 'Sun power',                min: 0, max: 1500, step: 5, get: () => SUN_POWER,  set: v => SUN_POWER = v },
+  { id: 'cg',  name: 'Ground capacity',          min: 10, max: 400, step: 5, get: () => C_GROUND,   set: v => C_GROUND = v,
+    sub: 'The ground bucket’s width. Bigger means the same energy makes a smaller temperature change.' },
+  { id: 'ca',  name: 'Air capacity at 100%',     min: 10, max: 600, step: 5, get: () => C_AIR_FULL, set: v => C_AIR_FULL = v,
+    sub: 'The air bucket’s width at the top of the slider. This is where the night-time stability comes from — a wide bucket takes a long time to drain.' }
+];
+
+function buildDev(rows, host) {
+  host.innerHTML = rows.map(r =>
+    '<div class="devRow">' +
+      '<span class="name">' + r.name + '</span>' +
+      '<input id="dv_' + r.id + '" type="range" min="' + r.min + '" max="' + r.max + '" step="' + r.step + '" value="' + r.get() + '">' +
+      '<span class="lcd" id="dl_' + r.id + '">' + fmt(r, r.get()) + '</span>' +
+      (r.sub ? '<div class="devSub">' + r.sub + '</div>' : '') +
+    '</div>').join('');
+  for (const r of rows) {
+    const el = document.getElementById('dv_' + r.id);
+    el.addEventListener('input', () => {
+      r.set(+el.value);
+      document.getElementById('dl_' + r.id).textContent = fmt(r, +el.value);
+    });
+  }
+}
+function fmt(r, v) { return r.pct ? Math.round(v * 100) + '%' : (r.step < 1 ? v.toFixed(1) : String(Math.round(v))); }
+
+buildDev(DEV_ROWS,  document.getElementById('devRows'));
+buildDev(DEV_ROWS2, document.getElementById('devRows2'));
+
+let devBuf = '';
+window.addEventListener('keydown', e => {
+  if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+  devBuf = (devBuf + e.key).slice(-3).toLowerCase();
+  if (devBuf === 'dev') {
+    document.getElementById('dev').classList.toggle('on');
+    devBuf = '';
+  }
+});
+
+/* ===========================================================================
+   CALIBRATION — run from the console, not from the UI.
+   ========================================================================= */
+
+/* Where does this planet settle, and how long does it take to get there?
+   Both answers come from the same silent fast-forward, so the table below is
+   measured rather than derived -- if the model and the algebra ever disagree,
+   this is the one that is telling the truth. */
+function settleAt(thickness, opts) {
+  const o = opts || {};
+  const save = { g: groundE, a: airE, t: thick, s: sunOn };
+  thick = thickness;
+  sunOn = o.sun !== false;
+  groundE = o.g0 != null ? o.g0 : 0;
+  airE    = o.a0 != null ? o.a0 : 0;
+
+  const h = 0.01, limit = 4000;        // up to 4000 simulated seconds
+  let tHalf = null, prev = null, settledAt = null;
+  const target = o.target;
+  let t = 0;
+  for (let i = 0; i < limit / h; i++) {
+    step(h); t += h;
+    const T = tempGround();
+    if (target != null && tHalf == null && Math.abs(T - target) < Math.abs(target) * 0.5) tHalf = t;
+    if (prev != null && Math.abs(T - prev) < 1e-7 && settledAt == null && t > 1) { settledAt = t; break; }
+    prev = T;
+  }
+  const out = { thickness, groundT: tempGround(), airT: tempAir(), seconds: settledAt, halfway: tHalf };
+  groundE = save.g; airE = save.a; thick = save.t; sunOn = save.s;
+  return out;
+}
+
+/* The table the whole thing is for: what each amount of atmosphere does to the
+   day temperature, and -- the actual point -- how long the night takes. */
+window.runAtmosphereTests = function () {
+  const rows = [];
+  for (const notch of THICKNESS_NOTCHES) {
+    const th = notch.value;
+    const day = settleAt(th, { sun: true });
+    // now take the settled planet and switch the sun off: how long to halve?
+    const save = { g: groundE, a: airE, t: thick, s: sunOn };
+    thick = th; sunOn = false;
+    groundE = day.groundT * C_GROUND;
+    airE    = th > 0 ? day.airT * capAir() : 0;
+    const start = tempGround();
+    let t = 0, half = null;
+    for (let i = 0; i < 400000 && half == null; i++) { step(0.01); t += 0.01; if (tempGround() < start / 2) half = t; }
+    groundE = save.g; airE = save.a; thick = save.t; sunOn = save.s;
+
+    rows.push({
+      'atmosphere': notch.name,
+      'day ground °': +day.groundT.toFixed(2),
+      'day air °':    +day.airT.toFixed(2),
+      'to settle (s)':     day.seconds == null ? '>4000' : +day.seconds.toFixed(1),
+      'night half-life (s)': half == null ? '>4000' : +half.toFixed(1)
+    });
+  }
+  console.log('SUN_POWER', SUN_POWER, '| K_GA', K_GROUND_AIR, '| K_GS', K_GROUND_SPACE,
+              '| K_AS', K_AIR_SPACE, '| C_GROUND', C_GROUND, '| C_AIR_FULL', C_AIR_FULL);
+  console.table(rows);
+  return rows;
+};
+
+/* Does the model conserve what it should? The sun is the only source and space
+   the only sink, so over any interval:
+       (energy now) - (energy then) == (what the sun put in) - (what space took)
+   Any drift here is an integration error, not physics. */
+window.runEnergyAudit = function (seconds) {
+  const secs = seconds || 30;
+  const save = { g: groundE, a: airE };
+  let inSun = 0, outSpace = 0;
+  const before = groundE + airE;
+  const h = 0.01;
+  for (let i = 0; i < secs / h; i++) {
+    step(h);
+    inSun    += flowSunGround * h;
+    outSpace += (flowGroundSpace + flowAirSpace) * h;
+  }
+  const after = groundE + airE;
+  const expected = before + inSun - outSpace;
+  const drift = after - expected;
+  console.table([{
+    seconds: secs,
+    'start': +before.toFixed(3), 'end': +after.toFixed(3),
+    'sun in': +inSun.toFixed(3), 'space out': +outSpace.toFixed(3),
+    'expected end': +expected.toFixed(3),
+    'drift': +drift.toFixed(6),
+    'drift %': +(100 * drift / Math.max(1, after)).toFixed(5)
+  }]);
+  groundE = save.g; airE = save.a;
+  return drift;
+};
+/* EMBEDDED AS THE "OLD" TAB. When this page sits inside index.html it hides its
+   own title and tells the parent how tall it is, so the frame never scrolls. */
+if (window.parent !== window) {
+  document.querySelector('h1').style.display = 'none';
+  const post = () => window.parent.postMessage({ oldHeight: document.documentElement.scrollHeight }, '*');
+  new ResizeObserver(post).observe(document.body);
+  post();
+}
+</script>
+</body>
+</html>

@@ -1,13 +1,121 @@
 # Atmosphere
 
-A single-file sim: `index.html`, no build, no dependencies. Deployed to GitHub Pages
-from `main` at `/`.
+Single-file sims, no build, no dependencies, deployed to GitHub Pages from `main` at `/`.
 
-**Keep it small.** This is deliberately a fraction of the size of the `reactions` sim.
-The entire model is two state variables and four rate constants. If a change needs a
-third state variable, that is a reason to stop and ask whether it earns its place.
+- `index.html` — the current model: tabs **No atmosphere**, **Atmosphere**, **Old**.
+- `old.html` — the previous model, **frozen**. Shown inside the Old tab via an iframe;
+  its only change is a snippet at the end that hides its title and posts its height
+  to the parent when embedded. Do not develop it further.
+
+**Keep it small.** Two state variables (`surfaceE`, `airE`) and a handful of rates.
 
 ---
+
+# The current model (`index.html`)
+
+Sunlight in (yellow), infrared out (red). Size = capacity, fill level = temperature.
+
+- **No atmosphere** — one narrow ground box. It fills fast; its IR arrow to space
+  widens with the fill level until it matches the Sun. **Moon** checkbox: a long
+  day/night cycle → huge swings.
+- **Atmosphere** — air above the ground. The air **catches** a share of the surface's
+  IR; the rest goes straight to space through a **window** (drawn behind the air box,
+  so it vanishes into the atmosphere and re-emerges). The air radiates `K_AIR × tAir`:
+  a share **down** to the surface, the rest up to space — so both air arrows track the
+  air's temperature, and the down arrow is always the wider (down > 50%).
+  **Low / Medium / High** raise catch (0.15 / 0.25 / 0.33), down (0.60 / 0.62 / 0.66)
+  and the air's capacity (taller box). **Earth** checkbox: adds an **oceans** box
+  joined to the ground (one shared level, one state variable) and a short day/night
+  cycle → moderate swings.
+- This **is** the greenhouse effect — a deliberate change from the old model.
+- **Graph** checkbox shows/hides the graph. The thermometer reads the **surface**.
+
+Resting surface temperature: `SUN / (K_SURF × (1 − catch × down))` → bare 100,
+Low 110, Medium 118, High 128. **Bare rock in a steady sun must read as HOT** —
+`T_SCALE` (134) puts it 3/4 full — and every atmosphere sits above it, High just under
+the lid (95%). **The window is what makes "down > up" possible:** if the air caught
+everything and sent more than half back, the surface would rest at over double bare
+rock, off the top of the box. Keep `catch × down` under ~0.22 or the fills clip.
+**All arrows are drawn at `ARROW_THICKNESS` (1.6×)** the shared width scale — one
+multiplier on every shaft, so width-is-rate still holds. The sunlight elbow (~93px)
+still clears `ELBOW_R` at half-width; above ~1.75 it folds. Dev slider.
+The sunlight arrowhead's wings reach 30% further than the others' (`SUN_WING`, 1.3) —
+head only; its shaft stays on the shared scale. Dev slider.
+
+**The down arrow is boosted with the amount of air** — drawing only: width ×
+`1 + DOWN_BOOST × level/2` (1× / 1.5× / 2× at the default 1). Its real flow at rest
+(99 / 183 / 278) can't grow without heating the planet past the lid, since the down
+flow at rest is `catch × down × SUN / (1 − catch × down)` — fixed by the same product
+that sets the temperature. Like the window, it's off the shared width scale. Above ~2
+at High it starts to crowd the up arrow. Dev slider.
+
+**The window is scaffolding, not a lesson.** It is drawn at `WINDOW_WIDTH_SCALE`
+(0.35) of its true width in a dark red (`WINDOW_COLOR`) so it fades into the
+background — the one arrow not on the shared width scale. Don't teach from it.
+**Ground leads, air lags, and they end level.** The air's radiating rate is not a free
+constant: `airK() = catch × K_SURF`, exactly the rate it catches surface IR, so at rest
+`tAir == tSurface`. The air's only heat source is the ground, so from cold the ground
+always warms first. The lag is set by the air's capacity: at caps 30/60/100 it took
+45–80 s to come within 10 °C and read as stuck; at **10/20/33** it is 18–30 s.
+(`airPxPerCap` went 2 → 6 so the boxes kept their on-screen height.)
+
+**Layout.** The air box is **twice the ground's width** on its own, hanging out over the
+empty space where the oceans go; with Earth it spans ground + oceans (its capacity
+scales with that width). Over the ground, left to right: the window (far left), the
+air's IR down (middle), surface IR up (right). With Earth the up arrow rises from the
+**border between ground and oceans** — it belongs to both — and the oceans get their own
+down arrow. The air's exit to space leaves from the middle of the air box; the AIR
+label sits at its right end.
+
+**The thermometer and graph read °C** (the containers still have no numbers). The
+model's temperatures are arbitrary, so the mapping is a calibration, not physics:
+`°C = 4.23 × T − 273` — an **empty box is absolute zero**, bare rock in steady sun is
+150 °C, the lid is 294 °C. (It used to floor at −200 °C, which left no room for a
+−250 °C Moon night.) The time axis stays unlabelled because the days are not to scale.
+
+No sun disc and no DAYTIME on the stage: the yellow arrow is labelled **SUNLIGHT**, and
+at night both are gone. The button still names day/night.
+
+Day lengths are **not to scale** (Earth 10 s, Moon 24 s). The air's capacity scales
+with the surface width, so Earth's air box is wider *and* holds more.
+
+### Measured (`runAtmosphereTests()`, °C, RAD_POWER 2)
+
+| | hi | lo | mean |
+| --- | --- | --- | --- |
+| None, steady sun | 150 | 150 | 150 |
+| None + Moon | 144 | −251 | −83 |
+| Low / Medium / High, steady sun | 192 / 227 / 268 | | |
+| Low / Medium / High + Earth | 90 / 115 / 144 | 21 / 46 / 74 | 55 / 80 / 109 |
+
+**Air level does not change the Earth swing** — within a 10 s day the air barely
+moves, so its back-radiation is nearly constant. Air raises the mean; the oceans and
+the short day set the swing.
+
+**Heat loss goes as a power of temperature** (`RAD_POWER`, dev slider at the top,
+default 2): every IR flow is `rate × rad(T)`, `rad(T) = Tref·(T/Tref)^n`, with `Tref`
+the planet's own power-1 resting temperature. At `T = Tref` it equals `Tref` for any n,
+so **resting temperatures don't move with the slider — only the curve's shape does.**
+At 1 the warm-up has a long rounded shoulder; at 4 it climbs nearly straight and bends
+sharply (bare: 98% of the rise in 6.7 s vs 19.6 s). The price is the other end: a cold
+body barely radiates, so night cooling drags. **So the Moon cheats:** with Moon on,
+the ground radiates `MOON_NIGHT_LOSS` (7.5×) harder while the sun is down —
+unnatural, on purpose — so a Moon night reaches **−250 °C** inside the short Moon day.
+Daytime is untouched, so noon (144 °C) and all resting temperatures stay put. For ~1 s
+after dusk that flow is over the arrow cap and the IR arrow sits at full width. Dev
+slider, second in the list. Cycles no longer centre exactly on half power, so
+`restingAt()` goes through `radInv()` and `settleCycle()` runs RAD_POWER× longer.
+
+**Opening a tab, loading the page, or picking Low/Medium/High starts cold**: surface and air at `START_C`
+(−100 °C), at dawn, so the first thing you see is the planet warming up. Toggling
+Earth/Moon still jumps to its resting state (half power + silent settle under
+a cycle), exactly as the old model did, for the same reasons below.
+
+---
+
+# The Old tab (`old.html`) — previous model, frozen
+
+Everything below documents `old.html`. Its UI was a None/Thin/Medium/Thick slider.
 
 ## What it models, and what it refuses to model
 
