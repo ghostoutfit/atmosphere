@@ -7,13 +7,10 @@
 <style>
   :root {
     --space:   #0b1026;
-    --space2:  #161d3f;
     --ink:     #f3f6ff;
     --dim:     #8a93b8;
     --sun:     #ffd34d;
-    --ground:  #8d6a4a;
     --air:     #6fd3ff;
-    --hot:     #ff6b4a;
     --panel:   rgba(255,255,255,0.06);
     --edge:    rgba(255,255,255,0.14);
   }
@@ -26,7 +23,7 @@
     -webkit-font-smoothing: antialiased;
   }
   #wrap {
-    max-width: 1000px;
+    max-width: 840px;
     margin: 0 auto;
     padding: 16px 16px 40px;
   }
@@ -34,7 +31,6 @@
     font-size: 20px; font-weight: 800; letter-spacing: 0.01em;
     margin: 4px 0 2px;
   }
-  .sub { color: var(--dim); font-size: 13px; margin: 0 0 14px; }
 
   /* ---- the stage ---- */
   #stageBox {
@@ -74,6 +70,8 @@
     box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 0 rgba(0,0,0,0);
   }
   button.big:active { transform: translateY(1px); }
+  /* The cycle owns the sun; the button stops being a control and just reports. */
+  button.big.readonly { cursor: default; opacity: 0.75; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
 
   /* ---- tabs: one per kind of planet ---- */
   #tabs { display: flex; gap: 6px; margin: 0 0 10px; }
@@ -117,40 +115,11 @@
     box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
   }
   .hidden { visibility: hidden; }
-  input[type=range] {
-    -webkit-appearance: none; appearance: none;
-    flex: 1; height: 6px; border-radius: 999px;
-    background: rgba(255,255,255,0.18);
-    outline: none;
-  }
-  input[type=range]::-webkit-slider-thumb {
-    -webkit-appearance: none; appearance: none;
-    width: 18px; height: 18px; border-radius: 50%;
-    background: var(--air); cursor: pointer;
-    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
-  }
-  input[type=range]::-moz-range-thumb {
-    width: 18px; height: 18px; border: none; border-radius: 50%;
-    background: var(--air); cursor: pointer;
-    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
-  }
-  .lcd {
-    font-variant-numeric: tabular-nums;
-    font-weight: 800; font-size: 13px;
-    min-width: 54px; text-align: right;
-    color: var(--ink);
-  }
-
-
-  /* The cycle owns the sun; the button stops being a control and just reports. */
-  button.big.readonly { cursor: default; opacity: 0.75; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
-
-  .hint { color: var(--dim); font-size: 11px; margin-top: 10px; text-align: center; }
 
   /* Fixed width so ticking it never shifts the divider to its left. */
   .chk {
     display: flex; align-items: center; gap: 9px;
-    width: 196px; flex: 0 0 196px;
+    width: 120px; flex: 0 0 120px;
     font-size: 11px; line-height: 1.35; color: var(--dim);
     letter-spacing: 0.04em; text-transform: uppercase;
     cursor: pointer; user-select: none;
@@ -175,34 +144,6 @@
     transform: rotate(45deg);
   }
   .chk input:checked + span { color: var(--ink); }
-
-  /* ---- dev panel ---- */
-  #dev {
-    display: none;
-    margin-top: 14px; padding: 14px 16px;
-    background: rgba(255,216,77,0.05);
-    border: 1px solid rgba(255,216,77,0.3);
-    border-radius: 16px;
-  }
-  #dev.on { display: block; }
-  #dev h2 {
-    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
-    color: #ffd84d; margin: 0 0 10px;
-  }
-  #dev .note { color: var(--dim); font-size: 11px; margin: -4px 0 12px; line-height: 1.5; }
-  .devRow {
-    display: grid; grid-template-columns: 210px 1fr 70px;
-    align-items: center; gap: 12px; margin-bottom: 8px;
-  }
-  .devRow span.name { font-size: 12px; color: #e8ecff; }
-  .devRow .lcd { color: #ffd84d; min-width: 0; }
-  .devSub {
-    grid-column: 1 / -1;
-    font-size: 10px; color: var(--dim); margin: -4px 0 10px; line-height: 1.5;
-  }
-  /* The Old tab is the previous model, frozen in old.html. It reports its own
-     height so the frame never scrolls inside the page. */
-  #oldFrame { display: none; width: 100%; height: 1200px; border: 0; }
 </style>
 </head>
 <body>
@@ -213,10 +154,9 @@
   <div id="tabs" role="tablist">
     <button class="tab" data-tab="none" role="tab">No atmosphere</button>
     <button class="tab" data-tab="air"  role="tab">Atmosphere</button>
-    <button class="tab" data-tab="old"  role="tab">Old</button>
   </div>
 
-  <div id="stageBox"><canvas id="stage" width="1900" height="1120"></canvas></div>
+  <div id="stageBox"><canvas id="stage" width="1180" height="1040"></canvas></div>
 
   <div id="controls">
     <button id="sunBtn" class="big">SUN IS ON</button>
@@ -232,183 +172,144 @@
     </div>
     <div class="spacer"></div>
     <div class="divider"></div>
-    <label class="chk" for="planetChk" style="width:120px;flex:0 0 120px;">
+    <label class="chk" for="planetChk">
       <input type="checkbox" id="planetChk">
       <span id="planetName">Moon</span>
     </label>
-    <div class="divider"></div>
-    <label class="chk" for="graphChk" style="width:100px;flex:0 0 100px;">
-      <input type="checkbox" id="graphChk">
-      <span>Graph</span>
-    </label>
   </div>
-
-  <div id="dev">
-    <h2>Dev — rates</h2>
-    <p class="note">Every rate is energy per second per degree. The surface radiates up; with air,
-       all of it goes into the air. The air radiates too, and a share of that comes back down —
-       the share grows with the amount of air. Changes take effect live; touch a tab, level or
-       checkbox to re-land on the new resting state.</p>
-    <div id="devRows"></div>
-    <h2 style="margin-top:16px;">Dev — sizes and days</h2>
-    <div id="devRows2"></div>
-  </div>
-
-  <iframe id="oldFrame" src="old.html" title="Old model"></iframe>
-
-  <p class="hint" id="hint">Type <b>dev</b> anywhere on the page for the rate sliders.</p>
 </div>
 
 <script>
 /* ============================================================================
    ATMOSPHERE
 
-   THE MODEL. Energy arrives from the Sun as sunlight (yellow) and leaves as
-   infrared (red). Everything that holds energy is a container: its SIZE is how
-   much it can hold, its FILL LEVEL is its temperature.
+   Energy arrives from the Sun as sunlight (yellow) and leaves as infrared
+   (red). Each thing that holds energy is a container: its SIZE is how much it
+   can hold, its FILL LEVEL is its temperature.
 
        temperature = energy / capacity
 
-   NO ATMOSPHERE. One narrow container, the ground. Small, so it fills fast.
-   Sunlight in at a constant rate; IR out at a rate proportional to how full it
-   is. The IR arrow widens as the ground fills until it carries exactly what the
-   Sun delivers, and there it stops -- at a high level, because nothing else is
-   holding the heat.
+   NO ATMOSPHERE. One narrow container, the ground. Sunlight in at a constant
+   rate; IR out at a rate that grows with temperature. The ground warms until
+   its IR carries exactly what the Sun delivers, and rests there.
+   MOON checkbox: a long day/night cycle, so huge swings.
 
-   ATMOSPHERE. The air sits on top. ALL of the surface's IR goes into the air.
-   The air radiates in proportion to its own temperature, and a SHARE of that
-   comes back down to the surface; the rest goes to space. More air means:
-       - a larger share comes back down (the surface fills faster and higher)
-       - a bigger air container (slower to fill, slower to empty)
+   ATMOSPHERE. Air sits on top and catches a share of the surface's IR (the
+   rest escapes through a WINDOW). The air radiates in proportion to its own
+   temperature; a share comes back DOWN to the surface, the rest goes to space.
+   More air (Low / Medium / High) catches more, sends more down, holds more.
+   EARTH checkbox: adds oceans (a big container joined to the ground, one
+   shared level) and a short day/night cycle, so moderate swings.
 
-   EARTH adds oceans: a larger container joined to the ground, so the two always
-   sit at the same level. Together they are one surface with a lot more
-   capacity, which is what keeps Earth's swings moderate.
-
-   Two numbers of state: surfaceE (ground, plus oceans when there are oceans)
-   and airE.
+   Two numbers of state: surfaceE (ground, plus oceans) and airE.
    ========================================================================= */
 
-/* ---------------------------------------------------------------------------
-   RATES -- per second, per degree. Dev sliders write these.
-   ------------------------------------------------------------------------ */
+/* ============================================================================
+   KNOBS -- the numbers to change. Edit here, save, reload.
+   To read them while it runs, see window.atmosphere at the bottom.
+   ========================================================================= */
 
-let SUN_POWER = 1000;    // energy/second of sunlight. Not per degree: a star
-                         // does not care how warm you are.
+/* ---- TEMPERATURE (°C) ---------------------------------------------------- */
 
-let K_SURF = 10;         // SURFACE -> up, as IR. Bare: straight to space. With
-                         // air: the air catches a share, the rest goes through
-                         // the window. Sets the bare planet's resting
-                         // temperature: SUN_POWER / K_SURF = 100.
+const START_C = -100;       // Where the planet starts, cold, at dawn: on page
+                            // load, on switching tab, on picking Low/Medium/High.
 
-/* AIR -> out, as IR, in BOTH directions, so both air arrows widen and narrow
-   with the air's temperature. NOT a free constant: it is pinned to exactly the
-   rate the air catches the surface's IR, catch * K_SURF. That is what makes
-   the air and the ground REST AT THE SAME TEMPERATURE -- the air takes in
-   catch*K_SURF*tS and gives out airK()*tA, so at rest tA == tS.
+const MOON_NIGHT_LOSS = 7.5; // How cold a Moon night gets. After dusk the Moon's
+                            // ground radiates this many times harder than the
+                            // physics says (on purpose), so its night reaches
+                            // about -250 °C within the short Moon day.
+                            // Higher = colder nights. Daytime is untouched.
 
-   It also makes the air LAG. The air's only heat source is the ground, so
-   warming from cold the ground leads and the air follows. How far behind is
-   set by the air's capacity: at the original caps (30/60/100) it took 45-80 s
-   to come within 10 C and read as stuck; at a third (10/20/33) it is 18-30 s
-   -- a visible lag that closes while you watch. */
+/* Where each planet SETTLES is not a single knob: it follows from the rates
+   (see RATES below). As shipped, in steady sun:
+       bare 150 °C   Low 192 °C   Medium 228 °C   High 268 °C
+   and under a cycle (runAtmosphereTests() in the console prints these):
+       Moon 144 / -251 °C        Earth Low/Med/High  90/21  115/46  143/74 °C */
+
+/* ---- THE RED ARROW OFF THE GROUND ------------------------------------------ */
+
+const GROUND_ARROW_WIDTH = 1; // Width multiplier for the red IR arrow leaving the
+                            // ground: straight to space with no atmosphere, up
+                            // into the air with one. 1 = true to scale (same
+                            // scale as the sunlight arrow). 1.5 = half again as
+                            // wide. Drawing only; the physics is untouched.
+                            // groundArrowWidth() gives the width in pixels.
+
+/* ---- DAY AND NIGHT --------------------------------------------------------- */
+
+/* Seconds for one full day + night; the sun is up for the first half.
+   Not to scale: the real Moon day is 29.5 Earth days. */
+const MOON_DAY  = 24;       // Moon checkbox  (No atmosphere tab)
+const EARTH_DAY = 10;       // Earth checkbox (Atmosphere tab)
+
+/* ---- SUN ON / OFF ---------------------------------------------------------- */
+
+/* sunOn (in STATE below) is whether the sun is shining right now. With no
+   cycle the button flips it; with Moon or Earth ticked the cycle drives it and
+   the button only reports. Read or set it from outside through
+   window.atmosphere.sunOn. */
+
+/* ============================================================================
+   RATES -- per second, per degree. Changing these moves every temperature.
+   ========================================================================= */
+
+const SUN_POWER = 1000;     // energy/second of sunlight. Not per degree: a star
+                            // does not care how warm you are.
+
+const K_SURF = 10;          // SURFACE -> up, as IR. Sets bare rock's resting
+                            // temperature: SUN_POWER / K_SURF = 100 (= 150 °C).
+
+/* AIR -> out, as IR, up and down. Pinned to the rate the air catches the
+   surface's IR, so at rest the air and the ground sit at the same temperature.
+   The air's only heat source is the ground, so warming from cold the ground
+   leads and the air follows, closing the gap in 18-30 s. */
 function airK() { return catchShare() * K_SURF; }
 
-/* HOW HEAT LOSS GROWS WITH TEMPERATURE. Every IR flow is a rate times rad(T)
-   rather than a rate times T.
-
-       RAD_POWER = 1   rad(T) = T: loss in straight proportion. Warming from
-                       cold slows evenly all the way up -- a long, rounded
-                       shoulder on the curve.
-       RAD_POWER = 4   real radiation (Stefan-Boltzmann): a cold body barely
-                       radiates, so it climbs at nearly full speed until it is
-                       close, then bends over sharply. The price: cooling drags
-                       out near the bottom, because a cold body sheds so little.
-
+/* HOW HEAT LOSS GROWS WITH TEMPERATURE. Every IR flow is rate x rad(T):
+       1 = straight proportion (a long, rounded warm-up)
+       4 = real radiation (climbs fast, bends sharply; cooling drags when cold)
    rad(T) = Tref * (T / Tref)^n, with Tref this planet's own resting
-   temperature at power 1. At T = Tref it equals Tref whatever n is, so EVERY
-   RESTING TEMPERATURE IS THE SAME AT EVERY POWER -- the slider changes only
-   the shape of the curve on the way there. Physically that pins a different
-   emissivity to each planet; we don't care, the resting temperatures are the
-   lesson and the shape is the polish. Dev slider, top of the list. */
-let RAD_POWER = 2;
-
-/* THE MOON CHEATS AT NIGHT. With the Moon on, the ground radiates this many
-   times harder while the sun is down -- unnaturally -- so a Moon night reaches
-   about -250 C inside our short, not-to-scale Moon day. Daytime is untouched,
-   so noon and every resting temperature stay put. The boost is in the physics
-   only: the IR arrow is drawn without it, so it does not jump wider at dusk.
-   Dev slider. */
-let MOON_NIGHT_LOSS = 7.5;
-function surfLossBoost() { return (tab === 'none' && moonOn && !sunOn) ? MOON_NIGHT_LOSS : 1; }
-function radRef() { return SUN_POWER / (K_SURF * (1 - returned())); }
-function rad(t, ref) {
-  return RAD_POWER === 1 ? t : ref * Math.pow(Math.max(0, t) / ref, RAD_POWER);
-}
-/* inverse, for solving where a planet rests at a given power */
-function radInv(r, ref) {
-  return RAD_POWER === 1 ? r : ref * Math.pow(Math.max(0, r) / ref, 1 / RAD_POWER);
-}
-/* the steepest d(rad)/dT anywhere on the scale -- sets the substep count */
-function radSlopeMax() {
-  return RAD_POWER === 1 ? 1 : RAD_POWER * Math.pow(T_SCALE / Math.max(1e-6, radRef()), RAD_POWER - 1);
-}
+   temperature, so the power changes only the SHAPE of the curve, never where
+   a planet rests. */
+const RAD_POWER = 2;
 
 /* The three amounts of air:
-     catch  -- the share of the surface's IR the air absorbs; the rest goes
-               straight to space through the WINDOW, behind the air
-     down   -- the share of the air's own IR that goes back DOWN. Over half, so
-               the down arrow is always the wider of the air's two
-     cap    -- the air's capacity over the bare ground's width (over Earth's
-               wider surface it scales with the width, so size stays capacity)
-   More air raises all three.
-
-   WHY A WINDOW. If the air caught everything and sent more than half back,
-   the surface would rest at more than DOUBLE bare rock -- off the top of the
-   box. With the window, at rest:
-       SUN = K_SURF * tS * (1 - catch * down)
-       bare 100    Low 110    Medium 118    High 128
-   so bare rock reads hot (3/4 full) and High sits just under the lid. The
-   product catch * down is what sets the temperature; keep it under ~0.22. */
+     catch  -- share of the surface's IR the air absorbs; the rest goes
+               straight to space through the WINDOW
+     down   -- share of the air's own IR that goes back down (over half)
+     cap    -- the air's capacity (scaled by the air box's width)
+   Resting surface temperature: SUN = K_SURF * tS * (1 - catch * down),
+   so catch * down sets it. Keep that product under ~0.22 or High runs off the
+   top of the scale (T_SCALE). */
 const AIR_LEVELS = [
   { name: 'Low',    catch: 0.15, down: 0.60, cap: 10 },
   { name: 'Medium', catch: 0.25, down: 0.62, cap: 20 },
   { name: 'High',   catch: 0.33, down: 0.66, cap: 33 }
 ];
 
-/* ---------------------------------------------------------------------------
-   SIZES
-   ------------------------------------------------------------------------ */
+/* ---- SIZES (capacities) ---- */
+const C_GROUND = 50;        // the ground: narrow, fills quickly
+const C_OCEAN  = 100;       // Earth's oceans, joined to the ground
 
-let C_GROUND = 50;       // the ground: narrow, fills quickly
-let C_OCEAN  = 100;      // Earth's oceans, joined to the ground
-
-/* DAY LENGTHS -- deliberately NOT to scale. The Moon's real day is 29.5 Earth
-   days; here it is just "longer", long enough for bare ground to get most of
-   the way to both ends. The point is the comparison, not the ratio. */
-let EARTH_DAY = 10;      // seconds of sim time for one full day/night
-let MOON_DAY  = 24;
-
-/* ---------------------------------------------------------------------------
+/* ============================================================================
    STATE
-   ------------------------------------------------------------------------ */
+   ========================================================================= */
 
-let tab      = 'air';    // 'none' | 'air' | 'old'
-let level    = 1;        // index into AIR_LEVELS
-let moonOn   = false;    // No atmosphere tab: long day/night cycle
-let earthOn  = false;    // Atmosphere tab: oceans + short day/night cycle
-let showGraph = false;
+let tab      = 'air';       // 'none' | 'air'
+let level    = 1;           // index into AIR_LEVELS
+let moonOn   = false;       // No atmosphere tab: long day/night cycle
+let earthOn  = false;       // Atmosphere tab: oceans + short day/night cycle
+let sunOn    = true;        // is the sun shining right now (see SUN ON / OFF)
 
 let surfaceE = 0;
 let airE     = 0;
-let sunOn    = true;
 let cyclePhase = 0;
 
 let flowSun = 0, flowUp = 0, flowWindow = 0, flowDown = 0, flowAirSpace = 0;
 
 function hasAir()     { return tab === 'air'; }
 function hasOcean()   { return hasAir() && earthOn; }
-function cycleOn()    { return tab === 'none' ? moonOn : tab === 'air' ? earthOn : false; }
+function cycleOn()    { return tab === 'none' ? moonOn : earthOn; }
 function dayLength()  { return tab === 'none' ? MOON_DAY : EARTH_DAY; }
 function catchShare() { return hasAir() ? AIR_LEVELS[level].catch : 0; }
 function downShare()  { return hasAir() ? AIR_LEVELS[level].down  : 0; }
@@ -420,6 +321,15 @@ function capAir()     { return hasAir() ? AIR_LEVELS[level].cap * (airW() / (2 *
 function tempSurface(){ return surfaceE / capSurface(); }
 function tempAir()    { return hasAir() ? airE / capAir() : 0; }
 
+/* The Moon's night boost (MOON_NIGHT_LOSS): physics only, never drawn. */
+function surfLossBoost() { return (tab === 'none' && moonOn && !sunOn) ? MOON_NIGHT_LOSS : 1; }
+
+function radRef() { return SUN_POWER / (K_SURF * (1 - returned())); }
+function rad(t, ref)    { return ref * Math.pow(Math.max(0, t) / ref, RAD_POWER); }
+function radInv(r, ref) { return ref * Math.pow(Math.max(0, r) / ref, 1 / RAD_POWER); }
+/* the steepest d(rad)/dT anywhere on the scale -- sets the substep count */
+function radSlopeMax()  { return RAD_POWER * Math.pow(T_SCALE / radRef(), RAD_POWER - 1); }
+
 /* Sun up for the first half of each cycle. */
 function advanceCycle(dt) {
   if (!cycleOn()) return;
@@ -428,14 +338,14 @@ function advanceCycle(dt) {
   sunOn = cyclePhase < p / 2;
 }
 
-/* ---------------------------------------------------------------------------
+/* ============================================================================
    THE MODEL. Explicit Euler, substepped against the fastest time constant.
-   ------------------------------------------------------------------------ */
+   ========================================================================= */
 
 function step(dt) {
   const air = hasAir(), cat = catchShare(), dn = downShare();
-  const cs = capSurface(), ca = capAir();
-  const fastest = (K_SURF * surfLossBoost() / cs + (air ? 2 * airK() / ca : 0)) * radSlopeMax();
+  const cs = capSurface(), ca = capAir(), boost = surfLossBoost();
+  const fastest = (K_SURF * boost / cs + (air ? 2 * airK() / ca : 0)) * radSlopeMax();
   const ref = radRef();
   const n = Math.max(1, Math.min(400, Math.ceil(dt * fastest / 0.1)));
   const h = dt / n;
@@ -446,10 +356,10 @@ function step(dt) {
     const tA = air ? airE / ca : 0;
 
     const sun    = sunOn ? SUN_POWER : 0;
-    const ir     = K_SURF * surfLossBoost() * rad(tS, ref);   // surface IR, all of it
-    const caught = air ? cat * ir : 0;         // ... what the air absorbs
-    const airOut = air ? airK() * rad(tA, ref) : 0;   // everything the air radiates
-    const down   = dn * airOut;                // ... the share that comes back
+    const ir     = K_SURF * boost * rad(tS, ref);        // surface IR, all of it
+    const caught = air ? cat * ir : 0;                   // ... what the air absorbs
+    const airOut = air ? airK() * rad(tA, ref) : 0;      // everything the air radiates
+    const down   = dn * airOut;                          // ... the share that comes back
 
     surfaceE += (sun - ir + down) * h;
     if (air) airE += (caught - airOut) * h;
@@ -463,35 +373,24 @@ function step(dt) {
   flowDown = fD / n; flowAirSpace = fA / n;
 }
 
-/* Where this planet RESTS, solved rather than simulated. At rest the air sends
-   out exactly what it catches, and `down` of that comes back:
-       SUN = K_SURF * rad(tS) * (1 - catch * down)     tA = tS   (see airK)
-   At full sun that is radRef() for every RAD_POWER; at half power (the centre
-   of a cycle) the power matters, so it goes through the inverse. */
+/* Where this planet RESTS at a given sun power, solved rather than simulated:
+       power = K_SURF * rad(tS) * (1 - catch * down),   tA = tS  */
 function restingAt(power) {
   const tS = radInv(power / (K_SURF * (1 - returned())), radRef());
   return { s: tS, a: hasAir() ? tS : 0 };
 }
 
-/* CHANGING THE PLANET JUMPS TO ITS RESTING STATE, for the same reason as
-   before: the question a tab or a level asks is "what kind of planet is
-   this?", and a long transient on the way to the answer buries it.
-
-   Under a cycle the centre of the oscillation is the HALF-power state (every
-   flux is linear, so the average response to a square wave is the response
-   to the average input) -- and then the cycle runs silently until the
-   transient is gone, handing over at dawn. At night with no cycle there is no
-   resting state above zero, so temperatures are held and only capacities
-   change. */
+/* CHANGING THE PLANET. A new tab or a new atmosphere (cold = true) starts at
+   START_C at dawn, so the first thing you see is the planet warming up.
+   Ticking Moon/Earth instead jumps straight to the planet's own day/night
+   pattern: land on the half-power resting state (the centre of the swing),
+   then run the cycle silently until it has settled, handing over at dawn.
+   At night with no cycle there is no resting state above zero, so the
+   temperatures are held and only the capacities change. */
 function changePlanet(mutate, cold) {
   const prev = { s: tempSurface(), a: tempAir() };
   mutate();
-  history.length = 0; histAccum = 0;
-  if (tab === 'old') return;
 
-  /* A NEW TAB OR A NEW ATMOSPHERE STARTS COLD -- surface and air both at
-     START_C, at dawn -- so the first thing you see is the planet warming up.
-     The Earth/Moon checkboxes still jump to the resting state. */
   if (cold) {
     surfaceE = fromC(START_C) * capSurface();
     airE     = hasAir() ? fromC(START_C) * capAir() : 0;
@@ -503,18 +402,15 @@ function changePlanet(mutate, cold) {
   const eq = cycleOn() ? restingAt(SUN_POWER / 2) : sunOn ? restingAt(SUN_POWER) : prev;
   surfaceE = eq.s * capSurface();
   airE     = hasAir() ? eq.a * capAir() : 0;
-
   settleCycle();
-  history.length = 0; histAccum = 0;
 }
 
-/* Same step size as the live loop, or explicit Euler lands somewhere the
-   running sim then walks away from. */
+/* Runs at the live loop's step size, or explicit Euler lands somewhere the
+   running sim then walks away from. Above power 1 a cold planet responds
+   slowly, so the settle is RAD_POWER times the linear time constant. */
 function settleCycle() {
   if (!cycleOn()) return;
   const p = dayLength();
-  /* Above power 1 a cold planet responds slowly (it barely radiates), so the
-     linear time constant undersells the settle; allow RAD_POWER times as long. */
   const tau = (capSurface() / (K_SURF * (1 - returned())) + (hasAir() ? capAir() / airK() : 0)) * RAD_POWER;
   const cycles = Math.min(600, Math.max(1, Math.ceil(8 * tau / p)));
   const h = 0.01, N = Math.max(1, Math.round(p / h));
@@ -523,8 +419,28 @@ function settleCycle() {
   cyclePhase = 0; sunOn = true;
 }
 
-/* ===========================================================================
-   DRAWING. The stage is authored at 1900x1120 and scaled by CSS.
+/* ============================================================================
+   TEMPERATURE SCALE. The model's temperatures are arbitrary units; °C maps
+   them linearly: an EMPTY box is absolute zero (-273 °C) and bare rock in
+   steady sun (100 units) is 150 °C. A container is full at T_SCALE.
+   ========================================================================= */
+
+const C_PER_UNIT = 4.23;
+const C_OFFSET   = -273;
+function toC(t)   { return t * C_PER_UNIT + C_OFFSET; }
+function fromC(c) { return (c - C_OFFSET) / C_PER_UNIT; }
+
+/* FULL. Bare rock in steady sun (100) rests 3/4 full; High (128) sits just
+   under the lid. Retune the rates and this has to move with them, or the
+   fills clip. 134 units = 294 °C. */
+const T_SCALE = 134;
+function fillFrac(t) { return Math.max(0, Math.min(1, t / T_SCALE)); }
+
+/* Thermometer ticks every 50 °C, longer every 100. No numbers on screen. */
+const C_TICKS = [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250];
+
+/* ============================================================================
+   DRAWING. The stage is authored at 1180x1040 and scaled by CSS.
    ========================================================================= */
 
 const cv  = document.getElementById('stage');
@@ -533,31 +449,21 @@ const W = cv.width, H = cv.height;
 
 const SCENE = {
   left:      300,
-  groundW:   220,       // narrow: it fills fast -- but wide enough for three
-                        // arrows (down, up into the air, up through the window)
+  groundW:   220,       // narrow: fills fast, but fits three arrows
   oceanW:    400,       // Earth only
   gap:        10,
-  airBot:    650,       // the air rests here and grows UPWARD with its capacity
-  airPxPerCap: 6,       // height per unit of capacity. The caps were cut to a
-                        // third so the air keeps up with the ground; this went
-                        // 2 -> 6 so the boxes kept their size on screen
+  airBot:    650,       // the air sits here and grows UPWARD with its capacity
+  airPxPerCap: 6,
   groundTop: 830,
   groundBot: 950,
   sunX:      150,
-  sunY:      170,
-  sunR:       72,
   sunlightY: 200,       // where the sunlight arrow starts; its label sits above
   skyY:      140,
 
   thermX:   1060,
   thermTop:  250,
   thermBulb: 900,
-  thermR:     48,
-
-  graphL:   1230,
-  graphR:   1850,
-  graphT:    250,
-  graphB:    950
+  thermR:     48
 };
 
 function surfaceW() { return SCENE.groundW + (hasOcean() ? SCENE.gap + SCENE.oceanW : 0); }
@@ -566,145 +472,73 @@ function surfaceW() { return SCENE.groundW + (hasOcean() ? SCENE.gap + SCENE.oce
 function airW()     { return hasOcean() ? surfaceW() : 2 * SCENE.groundW; }
 function airH()     { return hasAir() ? Math.min(300, AIR_LEVELS[level].cap * SCENE.airPxPerCap) : 0; }
 
-/* ARROW COLUMNS.
-   Without Earth, over the ground, left to right: the window (far left), the
-   air's IR back down (middle), surface IR up into the air (right).
-   With Earth, the surface IR rises from the BORDER between ground and oceans
-   -- it is both of theirs, one shared level -- and the oceans get their own
-   down arrow in their middle. Either way the up arrow is the rightmost over
-   the ground, so toggling Earth moves it only a step. The air's exit to space leaves from the middle
-   of the air box. The AIR label sits at the box's right end, clear of the
-   window. */
+/* ARROW COLUMNS over the ground, left to right: the window, the air's IR
+   down, the surface's IR up. With Earth the up arrow rises from the border
+   between ground and oceans (one shared level), and the oceans get their own
+   down arrow. */
 const WINDOW_X = SCENE.left + 25;
 function upX()   { return hasOcean() ? SCENE.left + SCENE.groundW + SCENE.gap / 2 : SCENE.left + 190; }
 function downX() { return SCENE.left + 110; }
 
-/* FULL FILL. Set so bare rock in a steady sun (100) rests 3/4 full -- point
-   the sun at a small body long enough and it gets HOT -- with the atmospheres
-   above it and High (128) just under the lid at 96%. Retune the back shares
-   and this has to move with them, or the fills clip. */
-const T_SCALE = 134;
+const FILL_COLOR   = 'rgb(224,232,250)';
+const BOX_BACK     = 'rgb(13,19,44)';
+const SHELL_COLOR  = 'rgba(255,255,255,0.4)';
+const THERM_FLUID  = 'rgb(230,52,40)';
+const SUN_COLOR    = 'rgba(255,200,64,0.95)';
+const IR_COLOR     = 'rgba(255,96,70,0.95)';
+const WINDOW_COLOR = 'rgba(120,52,48,0.85)';
 
-const FILL_COLOR  = 'rgb(224,232,250)';
-const BOX_BACK    = 'rgb(13,19,44)';
-const SHELL_COLOR = 'rgba(255,255,255,0.4)';
-const THERM_FLUID = 'rgb(230,52,40)';
-const SUN_COLOR   = 'rgba(255,200,64,0.95)';
-const IR_COLOR    = 'rgba(255,96,70,0.95)';
-
-/* The sunlight arrow's head is wider than the others' -- its wings reach 30%
-   further -- so the one input reads as the start of everything. Drawing only;
-   its shaft is still on the shared scale. Dev slider. */
-let SUN_WING = 1.3;
-
-/* THE DOWN ARROW IS DRAWN BIGGER THE MORE AIR THERE IS -- on top of what its
-   rate already gives it. Its real flow at rest is 99 / 183 / 278 (Low /
-   Medium / High); carrying more would heat the planet past the lid, so the
-   emphasis is drawing only: width x (1 + DOWN_BOOST * level / 2), i.e. 1x /
-   1.5x / 2x at the default. Like the window, this arrow's width is not on the
-   shared scale -- don't compare it to the others. Dev slider. */
-let DOWN_BOOST = 1;
-function downBoost() { return 1 + DOWN_BOOST * level / 2; }
-
-/* THE WINDOW IS SCAFFOLDING, NOT A LESSON. It exists only so the air can send
-   more down than up without the surface running off the scale (see
-   AIR_LEVELS). So it plays by its own rules: drawn at a fraction of its true
-   width and in a dark, desaturated red, so it sits in the background. It is
-   the ONE arrow whose width is not on the shared scale -- don't compare it. */
-const WINDOW_COLOR       = 'rgba(120,52,48,0.85)';
-let WINDOW_WIDTH_SCALE = 0.35;      // dev slider
-
-function fillFrac(t) { return Math.max(0, Math.min(1, t / T_SCALE)); }
-
-/* DEGREES CELSIUS, for the thermometer and the graph only. The model's own
-   temperatures are arbitrary units; this maps them linearly with two anchors:
-   an EMPTY box is absolute zero (-273 C), and bare rock in a steady sun
-   (100) is 150 C. So the lid is 294 C. The floor used to be -200 C, which
-   left no room for a -250 C Moon night. Change T_SCALE or the rates and
-   these readings move with them. */
-const C_PER_UNIT = 4.23;
-const C_OFFSET   = -273;
-function fromC(c) { return (c - C_OFFSET) / C_PER_UNIT; }
-function fmtC(c)  { return c < 0 ? '\u2212' + Math.abs(c) : String(c); }   // a real minus sign, not a hyphen
-const START_C = -100;    // where a newly opened tab starts, in C
-const C_TICKS = [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250];   // labelled every 100
-
-/* The graph samples on a fixed interval, so the trace means the same thing on
-   any display, and fills left to right before it scrolls. */
-const HIST_DT   = 0.25;
-const HIST_SPAN = 90;
-const HIST_MAX  = Math.round(HIST_SPAN / HIST_DT);
-const history   = [];
-let histAccum = 0;
-
-function recordHistory(dt) {
-  histAccum += dt;
-  while (histAccum >= HIST_DT) {
-    histAccum -= HIST_DT;
-    history.push(tempSurface());
-    if (history.length > HIST_MAX) history.shift();
-  }
-}
-
-function roundRect(x, y, w, h, r) {
-  const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y,     x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x,     y + h, rr);
-  ctx.arcTo(x,     y + h, x,     y,     rr);
-  ctx.arcTo(x,     y,     x + w, y,     rr);
-  ctx.closePath();
-}
-
-const STARS = [];
-(function seedStars() {
-  let s = 12345;
-  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 140; i++) {
-    STARS.push({ x: rnd() * W, y: rnd() * 400, r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
-  }
-})();
-
-/* ===========================================================================
-   ARROWS. Width is the rate, and only width; one linear mapping for all.
-   ========================================================================= */
-
+/* ARROWS. Width is the rate: one linear mapping for every arrow, pinned to
+   the largest flow the model makes (High's surface IR, ~1.3x the Sun) so the
+   cap is never reached. ARROW_THICKNESS multiplies every shaft, so relative
+   widths still match relative rates; above ~1.75 the sunlight elbow folds.
+   Three exceptions, drawing only:
+     SUN_WING            the sunlight arrowhead's wings reach further
+     DOWN_BOOST          the air's down arrow grows with the amount of air:
+                         x(1 + DOWN_BOOST * level/2) = 1x / 1.5x / 2x. Its real
+                         flow can't grow without heating past the lid.
+     WINDOW_WIDTH_SCALE  the window is scaffolding, not a lesson: thin and dark
+   plus GROUND_ARROW_WIDTH (see KNOBS). */
 const ARROW_MIN = 3;
 const ARROW_MAX = 78;
+const ARROW_THICKNESS    = 1.6;
+const SUN_WING           = 1.3;
+const DOWN_BOOST         = 1;
+const WINDOW_WIDTH_SCALE = 0.35;
 
-/* PINNED TO THE LARGEST FLOW, so the cap is never reached. That is no longer
-   the Sun: at rest the surface radiates SUN_POWER / (1 - back), and at High
-   that is ~1.8x the Sun. Computed from the levels so a dev slider cannot make
-   two different flows draw the same width. */
 function arrowPerUnit() {
   const maxBack = Math.max(...AIR_LEVELS.map(l => l.catch * l.down));
   return (ARROW_MAX - ARROW_MIN) / (1.05 * SUN_POWER / (1 - maxBack));
 }
-/* One multiplier on every shaft, so the arrows can be made bolder without
-   breaking width-is-rate: two flows that matched still match. At 1.6 the only
-   elbowed arrow (sunlight, ~93px) still clears ELBOW_R (55, a centreline
-   radius) at half-width -- above ~1.75 it would fold. Dev slider. */
-let ARROW_THICKNESS = 1.6;
 function arrowWidth(rate) {
   return ARROW_THICKNESS * Math.min(ARROW_MAX, ARROW_MIN + Math.abs(rate) * arrowPerUnit());
 }
+function downBoost() { return 1 + DOWN_BOOST * level / 2; }
 
-const ELBOW_R   = 55;
-const HEAD_LEN  = 54;
-const HEAD_HALF = 46;
-const HEAD_KNEE = 34;
+/* THE RED ARROW OFF THE GROUND. Its rate leaves out the Moon's night boost,
+   so at dusk it keeps narrowing with the ground's temperature instead of
+   jumping wider. groundArrowWidth() is its drawn width in stage pixels
+   (0 when it is not drawn). */
+function groundArrowRate()  { return flowUp / surfLossBoost(); }
+function groundArrowWidth() {
+  const r = groundArrowRate();
+  return Math.abs(r) < ARROW_HIDE ? 0 : arrowWidth(r) * GROUND_ARROW_WIDTH;
+}
+
+const ARROW_HIDE = 1.5;      // a route carrying less than this is not drawn
+const ELBOW_R    = 55;
+const HEAD_LEN   = 54;
+const HEAD_HALF  = 46;
+const HEAD_KNEE  = 34;
 
 function headScale(w) {
   const k = (w - ARROW_MIN) / (HEAD_KNEE - ARROW_MIN);
   return 0.4 + 0.6 * Math.max(0, Math.min(1, k));
 }
 
-/* One arrow along waypoints. A route carrying nothing is not drawn.
-   `bg` draws it as BACKGROUND: narrower than its rate and faint -- only the
-   window uses it. */
+/* One arrow along waypoints. `bg` draws it as background (the window only). */
 function arrow(pts, rate, color, bg, wing, boost) {
-  if (Math.abs(rate) < 1.5) return;
+  if (Math.abs(rate) < ARROW_HIDE) return;
   const p = rate < 0 ? pts.slice().reverse() : pts;
   const n = p.length;
   const w = arrowWidth(rate) * (bg ? WINDOW_WIDTH_SCALE : 1) * (boost || 1);
@@ -749,6 +583,17 @@ function arrow(pts, rate, color, bg, wing, boost) {
   ctx.setLineDash([]);
 }
 
+function roundRect(x, y, w, h, r) {
+  const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x,     y + h, rr);
+  ctx.arcTo(x,     y + h, x,     y,     rr);
+  ctx.arcTo(x,     y,     x + w, y,     rr);
+  ctx.closePath();
+}
+
 function label(text, x, y, size, color, align) {
   ctx.font = '800 ' + size + 'px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
   ctx.fillStyle = color;
@@ -758,7 +603,17 @@ function label(text, x, y, size, color, align) {
   ctx.textAlign = 'left';
 }
 
-/* Size is how much it holds; fill level is how warm it is. */
+const STARS = [];
+(function seedStars() {
+  let s = 12345;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 90; i++) {
+    STARS.push({ x: rnd() * W, y: rnd() * 400, r: 1.2 + rnd() * 2.6, a: 0.25 + rnd() * 0.6, ph: rnd() * 6.28 });
+  }
+})();
+
+/* Size is how much it holds; fill level is how warm it is. Surface names go
+   BELOW the box, where the IR arrows landing on top can't cover them. */
 function container(x, y, w, h, t, name, below, right) {
   if (h < 3) return;
   const r = Math.min(20, h / 2);
@@ -778,8 +633,6 @@ function container(x, y, w, h, t, name, below, right) {
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
     ctx.restore();
   }
-  /* Surface names go BELOW: the IR arrows land on the tops of these boxes,
-     and on the narrow ground they would cover a name sitting above it. */
   label(name, right ? x + w - 4 : x + 4, below ? y + h + 26 : y - 20, 24, 'rgba(170,182,220,0.85)', right ? 'right' : 'left');
 }
 
@@ -789,7 +642,7 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
 
   const tS = tempSurface(), tA = tempAir();
-  const L = SCENE.left, gW = SCENE.groundW, sW = surfaceW();
+  const L = SCENE.left, gW = SCENE.groundW;
   const gTop = SCENE.groundTop, gBot = SCENE.groundBot;
   const aBot = SCENE.airBot, aTop = aBot - airH();
   const air = hasAir(), ocean = hasOcean();
@@ -803,23 +656,17 @@ function draw() {
   ctx.globalAlpha = 1;
   label('SPACE', 660, 62, 30, 'rgba(180,192,230,0.72)');
 
-  /* No sun, no DAYTIME: just the light itself, named where it enters. At
-     night there is no sunlight, so there is no arrow and no word. */
-  if (flowSun > 1.5) label('SUNLIGHT', SCENE.sunX, SCENE.sunlightY - 36, 30, '#ffd34d');
+  // At night there is no sunlight, so no arrow and no word.
+  if (flowSun > ARROW_HIDE) label('SUNLIGHT', SCENE.sunX, SCENE.sunlightY - 36, 30, '#ffd34d');
 
-  /* ---------- the window, drawn BEHIND the air ----------
-     The surface IR the air does not catch goes straight to space. Drawn before
-     the containers so the air box covers it: it leaves the ground, vanishes
-     into the atmosphere and comes out above it. */
+  // The window, drawn BEFORE the air box so it vanishes into the air and
+  // re-emerges above it.
   if (air) arrow([[WINDOW_X, gTop - 6], [WINDOW_X, SCENE.skyY]], flowWindow, WINDOW_COLOR, true);
 
-  /* ---------- containers ----------
-     Ground and oceans are joined, so they always share one fill level. */
+  // Containers. Ground and oceans are joined, so they share one fill level.
   if (air) container(L, aTop, aW, aBot - aTop, tA, 'AIR', false, true);
   container(L, gTop, gW, gBot - gTop, tS, 'GROUND', true);
   if (ocean) container(L + gW + SCENE.gap, gTop, SCENE.oceanW, gBot - gTop, tS, 'OCEANS', true);
-
-  /* ---------- arrows ---------- */
 
   // SUNLIGHT -> GROUND, down the outside and in through the ground's left face.
   arrow([[SCENE.sunX, SCENE.sunlightY],
@@ -827,72 +674,57 @@ function draw() {
          [L + 2,      (gTop + gBot) / 2]],
         flowSun, SUN_COLOR, false, SUN_WING);
 
-  if (!air) {
-    // IR straight up to space: wider the fuller the ground is. Drawn WITHOUT
-    // the Moon's night boost (see MOON_NIGHT_LOSS), so the arrow narrows
-    // steadily as the ground cools instead of jumping wider at dusk. flowUp
-    // itself keeps the boost: the energy audit reads it.
-    arrow([[L + gW / 2, gTop - 6], [L + gW / 2, SCENE.skyY]], flowUp / surfLossBoost(), IR_COLOR);
-  } else {
-    // SURFACE IR -> AIR, the share the air catches.
-    arrow([[upX(), gTop - 6], [upX(), aBot + 6]], flowUp, IR_COLOR);
+  // THE RED ARROW OFF THE GROUND: to space bare, into the air with air.
+  const upTop = air ? aBot + 6 : SCENE.skyY;
+  const upCol = air ? upX() : L + gW / 2;
+  arrow([[upCol, gTop - 6], [upCol, upTop]], groundArrowRate(), IR_COLOR, false, 1, GROUND_ARROW_WIDTH);
 
-    /* AIR IR -> back down. Over Earth it lands on the ground and the oceans in
-       proportion to their widths -- they are joined, so where it lands changes
-       nothing but the picture. */
+  if (air) {
+    // AIR IR -> back down, split between ground and oceans by width.
     const gShare = ocean ? gW / (gW + SCENE.oceanW) : 1;
     arrow([[downX(), aBot + 6], [downX(), gTop - 6]], flowDown * gShare, IR_COLOR, false, 1, downBoost());
     if (ocean) {
       const ox = L + gW + SCENE.gap + SCENE.oceanW / 2;
       arrow([[ox, aBot + 6], [ox, gTop - 6]], flowDown * (1 - gShare), IR_COLOR, false, 1, downBoost());
     }
-
-    /* AIR IR -> SPACE, the rest of the air's own IR. Narrower than the down
-       arrow at every level, and both track the air's temperature. */
+    // AIR IR -> SPACE, the rest of the air's own IR.
     arrow([[L + aW / 2, aTop - 6], [L + aW / 2, SCENE.skyY]], flowAirSpace, IR_COLOR);
   }
 
   drawThermometer();
-  if (showGraph) drawGraph();
 }
 
-/* THE THERMOMETER reads the SURFACE -- the ground (and oceans, at the same
-   level) -- because that is what the air changes. */
+/* THE THERMOMETER reads the SURFACE (ground, and oceans at the same level).
+   Read by its level, like the containers: tick marks, no numbers. */
 function drawThermometer() {
   const x = SCENE.thermX, top = SCENE.thermTop, by = SCENE.thermBulb, r = SCENE.thermR;
-  const tubeW = 34, tubeBot = by - r * 0.3;
+  const tubeW = 34, tubeBot = by - r * 0.3, tubeTop = top + tubeW / 2;
   const f = fillFrac(tempSurface());
 
-  ctx.save();
   ctx.beginPath();
   ctx.moveTo(x - tubeW / 2, tubeBot);
-  ctx.lineTo(x - tubeW / 2, top + tubeW / 2);
-  ctx.arc(x, top + tubeW / 2, tubeW / 2, Math.PI, 0);
+  ctx.lineTo(x - tubeW / 2, tubeTop);
+  ctx.arc(x, tubeTop, tubeW / 2, Math.PI, 0);
   ctx.lineTo(x + tubeW / 2, tubeBot);
   ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4;
   ctx.fillStyle = 'rgba(255,255,255,0.03)';
   ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(x, by, r, 0, 6.2832);
-  ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
-  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fill(); ctx.stroke();
 
-  const colTop = tubeBot - (tubeBot - (top + tubeW / 2)) * f;
-  ctx.beginPath(); ctx.arc(x, by, r - 7, 0, 6.2832);
-  ctx.fillStyle = THERM_FLUID; ctx.fill();
+  const colTop = tubeBot - (tubeBot - tubeTop) * f;
+  ctx.fillStyle = THERM_FLUID;
+  ctx.beginPath(); ctx.arc(x, by, r - 7, 0, 6.2832); ctx.fill();
   roundRect(x - tubeW / 2 + 7, colTop, tubeW - 14, tubeBot - colTop + 10, (tubeW - 14) / 2);
-  ctx.fillStyle = THERM_FLUID; ctx.fill();
-  ctx.restore();
+  ctx.fill();
 
-  // Ticks every 50 C, longer every 100. No numbers and no unit: the
-  // thermometer is read by its level, like the containers.
-  const tubeTop = top + tubeW / 2;
+  ctx.lineWidth = 3;
   for (const c of C_TICKS) {
     const y = tubeBot - (tubeBot - tubeTop) * fillFrac(fromC(c));
     const long = c % 100 === 0;
     ctx.beginPath();
     ctx.moveTo(x + tubeW / 2 + 8, y);
     ctx.lineTo(x + tubeW / 2 + (long ? 30 : 18), y);
-    ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(255,255,255,' + (long ? 0.38 : 0.22) + ')';
     ctx.stroke();
   }
@@ -900,74 +732,23 @@ function drawThermometer() {
   label('SURFACE', x, by + r + 44, 20, 'rgba(160,172,210,0.8)');
 }
 
-function drawGraph() {
-  const l = SCENE.graphL, r = SCENE.graphR, t = SCENE.graphT, b = SCENE.graphB;
-
-  roundRect(l, t, r - l, b - t, 18);
-  ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fill();
-  ctx.strokeStyle = SHELL_COLOR; ctx.lineWidth = 4; ctx.stroke();
-
-  ctx.save();
-  ctx.setLineDash([4, 14]);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  const gy = (c) => b - 14 - fillFrac(fromC(c)) * (b - t - 28);
-  for (const c of C_TICKS) {
-    if (c % 100 !== 0 || c === C_OFFSET) continue;
-    ctx.beginPath(); ctx.moveTo(l + 84, gy(c)); ctx.lineTo(r - 14, gy(c)); ctx.stroke();
-  }
-  ctx.restore();
-
-  // the same degrees as the thermometer, on the same gridlines
-  for (const c of C_TICKS) {
-    if (c % 100 === 0 && c !== C_OFFSET) label(fmtC(c), l + 70, gy(c), 18, 'rgba(160,172,210,0.75)', 'right');
-  }
-  label('°C', l + 6, t - 24, 22, 'rgba(190,200,232,0.85)', 'left');
-
-  if (history.length > 1) {
-    const px = (x) => l + 84 + (x / (HIST_MAX - 1)) * (r - l - 98);   // clear of the degree labels
-    const py = (v) => b - 14 - fillFrac(v) * (b - t - 28);
-    ctx.save();
-    roundRect(l, t, r - l, b - t, 18); ctx.clip();
-    ctx.beginPath();
-    for (let i = 0; i < history.length; i++) {
-      const x = px(i), y = py(history[i]);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = FILL_COLOR;
-    ctx.stroke();
-    ctx.restore();
-
-    const n = history.length - 1;
-    ctx.beginPath(); ctx.arc(px(n), py(history[n]), 8, 0, 6.2832);
-    ctx.fillStyle = '#ffffff'; ctx.fill();
-  }
-
-  label('TIME', (l + r) / 2, b + 36, 20, 'rgba(160,172,210,0.8)');
-}
-
-/* ===========================================================================
-   LOOP -- paused while the Old tab is showing; old.html runs its own.
+/* ============================================================================
+   LOOP
    ========================================================================= */
 
 let last = performance.now();
 function frame(now) {
-  let dt = (now - last) / 1000;
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (dt > 0.1) dt = 0.1;
-  if (tab !== 'old') {
-    tNow += dt;
-    advanceCycle(dt);
-    step(dt);
-    recordHistory(dt);
-    syncSunBtn();
-    draw();
-  }
+  tNow += dt;
+  advanceCycle(dt);
+  step(dt);
+  syncSunBtn();
+  draw();
   requestAnimationFrame(frame);
 }
 
-/* ===========================================================================
+/* ============================================================================
    CONTROLS
    ========================================================================= */
 
@@ -977,14 +758,15 @@ const lvlBtns    = document.querySelectorAll('button.lvl');
 const levelBlock = document.getElementById('levelBlock');
 const planetChk  = document.getElementById('planetChk');
 const planetName = document.getElementById('planetName');
-const graphChk   = document.getElementById('graphChk');
-const oldFrame   = document.getElementById('oldFrame');
 
-sunBtn.addEventListener('click', () => {
-  if (cycleOn()) return;              // the cycle owns the sun
-  sunOn = !sunOn;
+/* Turns the sun on or off. Does nothing while a day/night cycle is running:
+   the cycle owns the sun. */
+function setSun(on) {
+  if (cycleOn()) return;
+  sunOn = !!on;
   syncSunBtn();
-});
+}
+sunBtn.addEventListener('click', () => setSun(!sunOn));
 
 /* Says what pressing it DOES; under a cycle it just reports. */
 let btnWas = null;
@@ -999,20 +781,15 @@ function syncSunBtn() {
   sunBtn.classList.toggle('readonly', cyc);
 }
 
-/* One control row for both planet tabs. The level picker only exists with air,
-   so on No atmosphere it is hidden IN PLACE and nothing else moves. The
-   checkbox keeps its slot and changes its name: Moon on the bare tab, Earth on
-   the atmosphere tab. Each remembers its own state. */
+/* One control row for both tabs. The level picker is hidden IN PLACE on No
+   atmosphere, so nothing else moves. The checkbox keeps its slot and changes
+   its name: Moon on the bare tab, Earth on the atmosphere tab. */
 function syncControls() {
-  const old = tab === 'old';
   tabBtns.forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   lvlBtns.forEach(b => b.classList.toggle('on', +b.dataset.level === level));
   levelBlock.classList.toggle('hidden', tab !== 'air');
   planetName.textContent = tab === 'none' ? 'Moon' : 'Earth';
   planetChk.checked = tab === 'none' ? moonOn : earthOn;
-  for (const id of ['stageBox', 'controls', 'hint']) document.getElementById(id).style.display = old ? 'none' : '';
-  if (old) document.getElementById('dev').classList.remove('on');
-  oldFrame.style.display = old ? 'block' : 'none';
   btnWas = null; syncSunBtn();
 }
 
@@ -1023,7 +800,7 @@ tabBtns.forEach(b => b.addEventListener('click', () => {
 }));
 lvlBtns.forEach(b => b.addEventListener('click', () => {
   if (+b.dataset.level === level) return;
-  changePlanet(() => { level = +b.dataset.level; }, true);   // a new atmosphere starts cold, like a new tab
+  changePlanet(() => { level = +b.dataset.level; }, true);
   syncControls();
 }));
 planetChk.addEventListener('change', () => {
@@ -1033,92 +810,37 @@ planetChk.addEventListener('change', () => {
   });
   syncControls();
 });
-graphChk.addEventListener('change', () => { showGraph = graphChk.checked; });
 
-window.addEventListener('message', e => {
-  if (e.data && e.data.oldHeight) oldFrame.style.height = e.data.oldHeight + 'px';
-});
-
-/* ===========================================================================
-   DEV PANEL -- type "dev"
+/* ============================================================================
+   READING IT FROM OUTSIDE -- the live values, for whatever embeds this.
+       atmosphere.surfaceC          surface temperature now, °C
+       atmosphere.airC              air temperature now, °C (null with no air)
+       atmosphere.groundArrowWidth  red arrow off the ground, stage px (0 = not drawn)
+       atmosphere.sunOn             is the sun shining; set it to turn the sun
+                                    on/off (ignored while a cycle runs)
+       atmosphere.dayLength         seconds per day+night for this tab's
+                                    checkbox (MOON_DAY or EARTH_DAY)
+       atmosphere.cycleOn           is the Moon/Earth day/night cycle running
+   Temperatures are unrounded; Math.round() them for display.
    ========================================================================= */
 
-const DEV_ROWS = [
-  { id: 'rp', name: 'Heat loss power', min: 1, max: 4, step: 0.1, get: () => RAD_POWER, set: v => RAD_POWER = v,
-    sub: '1 = loss in proportion to temperature (rounded curve). 4 = real radiation (rises straight, bends sharply at the top; cooling drags near the bottom). Resting temperatures do not change. Switch tab or level to restart from cold and see the new curve.' },
-  { id: 'mn', name: 'Moon night radiation ×', min: 1, max: 20, step: 0.5, get: () => MOON_NIGHT_LOSS, set: v => MOON_NIGHT_LOSS = v,
-    sub: 'Unnatural, on purpose: how much harder the Moon’s ground radiates while the sun is down, so its night gets down to about −250 °C. Daytime untouched.' },
-  { id: 'ks', name: 'Surface → up (IR)', min: 1, max: 40, step: 0.5, get: () => K_SURF, set: v => K_SURF = v,
-    sub: 'Sets the bare planet’s resting temperature: Sun ÷ this. The air radiates at (catches × this), so it always rests at the ground’s temperature.' },
-  ...AIR_LEVELS.map((l, i) => ({ id: 'k' + i, name: l.name + ': air catches', min: 0, max: 1, step: 0.01, pct: true,
-    get: () => l.catch, set: v => l.catch = v,
-    sub: i === 0 ? 'Share of the surface’s IR the air absorbs; the rest goes through the window.' : '' })),
-  ...AIR_LEVELS.map((l, i) => ({ id: 'b' + i, name: l.name + ': air sends down', min: 0, max: 1, step: 0.01, pct: true,
-    get: () => l.down, set: v => l.down = v,
-    sub: i === 0 ? 'Share of the air’s IR that goes down. Surface rests at Sun ÷ (surface rate × (1 − catches × down)).' : '' }))
-];
+window.atmosphere = {
+  get surfaceC()         { return toC(tempSurface()); },
+  get airC()             { return hasAir() ? toC(tempAir()) : null; },
+  get groundArrowWidth() { return groundArrowWidth(); },
+  get sunOn()            { return sunOn; },
+  set sunOn(on)          { setSun(on); },
+  get dayLength()        { return dayLength(); },
+  get cycleOn()          { return cycleOn(); }
+};
 
-const DEV_ROWS2 = [
-  { id: 'sun', name: 'Sun power',        min: 0,  max: 1500, step: 5,   get: () => SUN_POWER, set: v => SUN_POWER = v },
-  { id: 'cg',  name: 'Ground capacity',  min: 5,  max: 400,  step: 5,   get: () => C_GROUND,  set: v => C_GROUND = v },
-  { id: 'co',  name: 'Ocean capacity',   min: 0,  max: 1000, step: 5,   get: () => C_OCEAN,   set: v => C_OCEAN = v },
-  ...AIR_LEVELS.map((l, i) => ({ id: 'c' + i, name: l.name + ': air capacity', min: 1, max: 50, step: 1,
-    get: () => l.cap, set: v => l.cap = v })),
-  { id: 'ed',  name: 'Earth day (s)',    min: 1,  max: 60,   step: 0.5, get: () => EARTH_DAY, set: v => EARTH_DAY = v },
-  { id: 'at',  name: 'Arrow thickness', min: 0.5, max: 1.75, step: 0.05, pct: true,
-    get: () => ARROW_THICKNESS, set: v => ARROW_THICKNESS = v,
-    sub: 'Drawing only: multiplies every arrow’s width, so relative widths still match relative rates.' },
-  { id: 'sw',  name: 'Sunlight arrowhead', min: 0.6, max: 2, step: 0.05, pct: true,
-    get: () => SUN_WING, set: v => SUN_WING = v,
-    sub: 'Drawing only: how far the sunlight arrow’s wings reach, relative to the others.' },
-  { id: 'db',  name: 'Down arrow boost', min: 0, max: 3, step: 0.1,
-    get: () => DOWN_BOOST, set: v => DOWN_BOOST = v,
-    sub: 'Drawing only: the air’s down arrow is drawn ×(1 + this × level/2) — at 1, Low 1×, Medium 1.5×, High 2×.' },
-  { id: 'ww',  name: 'Window arrow width', min: 0.05, max: 1, step: 0.05, pct: true,
-    get: () => WINDOW_WIDTH_SCALE, set: v => WINDOW_WIDTH_SCALE = v,
-    sub: 'Drawing only: the window is background, drawn at this fraction of its true width.' },
-  { id: 'md',  name: 'Moon day (s)',     min: 1,  max: 120,  step: 0.5, get: () => MOON_DAY,  set: v => MOON_DAY = v }
-];
-
-function buildDev(rows, host) {
-  host.innerHTML = rows.map(r =>
-    '<div class="devRow">' +
-      '<span class="name">' + r.name + '</span>' +
-      '<input id="dv_' + r.id + '" type="range" min="' + r.min + '" max="' + r.max + '" step="' + r.step + '" value="' + r.get() + '">' +
-      '<span class="lcd" id="dl_' + r.id + '">' + fmt(r, r.get()) + '</span>' +
-      (r.sub ? '<div class="devSub">' + r.sub + '</div>' : '') +
-    '</div>').join('');
-  for (const r of rows) {
-    const el = document.getElementById('dv_' + r.id);
-    el.addEventListener('input', () => {
-      r.set(+el.value);
-      document.getElementById('dl_' + r.id).textContent = fmt(r, +el.value);
-    });
-  }
-}
-function fmt(r, v) { return r.pct ? Math.round(v * 100) + '%' : (r.step < 1 ? v.toFixed(1) : String(Math.round(v))); }
-
-buildDev(DEV_ROWS,  document.getElementById('devRows'));
-buildDev(DEV_ROWS2, document.getElementById('devRows2'));
-
-let devBuf = '';
-window.addEventListener('keydown', e => {
-  if (e.target && /input|textarea/i.test(e.target.tagName)) return;
-  if (tab === 'old') return;
-  devBuf = (devBuf + e.key).slice(-3).toLowerCase();
-  if (devBuf === 'dev') {
-    document.getElementById('dev').classList.toggle('on');
-    devBuf = '';
-  }
-});
-
-/* ===========================================================================
-   CALIBRATION -- console only.
+/* ============================================================================
+   CHECKS -- console only.
    ========================================================================= */
 
 /* Every planet the two tabs can make: where it rests in steady sun, and the
-   swing it settles into under its cycle (Moon on the bare tab, Earth on the
-   atmosphere tab). Measured, not derived. */
+   swing it settles into under its cycle. Measured by running the real model,
+   in °C. */
 window.runAtmosphereTests = function () {
   const save = { tab, level, moonOn, earthOn, surfaceE, airE, sunOn, cyclePhase };
   const rows = [];
@@ -1130,25 +852,22 @@ window.runAtmosphereTests = function () {
       tab = c.tab; level = c.level;
       moonOn = earthOn = cyc;
       sunOn = true; cyclePhase = 0;
-      const eq = cycleOn() ? restingAt(SUN_POWER / 2) : restingAt(SUN_POWER);
+      const eq = cyc ? restingAt(SUN_POWER / 2) : restingAt(SUN_POWER);
       surfaceE = eq.s * capSurface(); airE = eq.a * capAir();
       settleCycle();
 
-      let hi = -1e9, lo = 1e9, sum = 0, k = 0, aHi = -1e9, aLo = 1e9;
+      let hi = -1e9, lo = 1e9, sum = 0, k = 0;
       const N = Math.round((cyc ? dayLength() : 20) / 0.01);
       for (let i = 0; i < N; i++) {
         advanceCycle(0.01); step(0.01);
-        const t = tempSurface(), a = tempAir();
+        const t = tempSurface();
         hi = Math.max(hi, t); lo = Math.min(lo, t); sum += t; k++;
-        aHi = Math.max(aHi, a); aLo = Math.min(aLo, a);
       }
       rows.push({
         planet: c.name + (cyc ? (c.tab === 'none' ? ' + Moon' : ' + Earth') : ''),
         'day (s)': cyc ? dayLength() : '—',
-        'surface hi': +hi.toFixed(1), 'surface lo': +lo.toFixed(1),
-        'swing': +(hi - lo).toFixed(1), 'mean': +(sum / k).toFixed(1),
-        'air hi': c.tab === 'air' ? +aHi.toFixed(1) : '—',
-        'air lo': c.tab === 'air' ? +aLo.toFixed(1) : '—',
+        'hi °C': Math.round(toC(hi)), 'lo °C': Math.round(toC(lo)),
+        'mean °C': Math.round(toC(sum / k)),
         'fill hi %': Math.round(100 * fillFrac(hi))
       });
     }
@@ -1156,9 +875,10 @@ window.runAtmosphereTests = function () {
   tab = save.tab; level = save.level; moonOn = save.moonOn; earthOn = save.earthOn;
   surfaceE = save.surfaceE; airE = save.airE; sunOn = save.sunOn; cyclePhase = save.cyclePhase;
 
-  console.log('SUN', SUN_POWER, '| K_SURF', K_SURF, '| airK = catch × K_SURF', '| C_GROUND', C_GROUND,
-              '| C_OCEAN', C_OCEAN, '| catch', AIR_LEVELS.map(l => l.catch).join('/'), '| down', AIR_LEVELS.map(l => l.down).join('/'),
-              '| air cap', AIR_LEVELS.map(l => l.cap).join('/'), '| days', EARTH_DAY, MOON_DAY, '| T_SCALE', T_SCALE);
+  console.log('MOON_DAY', MOON_DAY, '| EARTH_DAY', EARTH_DAY, '| MOON_NIGHT_LOSS', MOON_NIGHT_LOSS,
+              '| SUN', SUN_POWER, '| K_SURF', K_SURF, '| RAD_POWER', RAD_POWER,
+              '| catch', AIR_LEVELS.map(l => l.catch).join('/'), '| down', AIR_LEVELS.map(l => l.down).join('/'),
+              '| C_GROUND', C_GROUND, '| C_OCEAN', C_OCEAN, '| air cap', AIR_LEVELS.map(l => l.cap).join('/'));
   console.table(rows);
   return rows;
 };
