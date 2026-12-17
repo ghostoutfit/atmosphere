@@ -1,0 +1,139 @@
+:root {
+  --space:   #0b1026;
+  --ink:     #f3f6ff;
+  --dim:     #8a93b8;
+  --sun:     #ffd34d;
+  --air:     #6fd3ff;
+  --panel:   rgba(255,255,255,0.06);
+  --edge:    rgba(255,255,255,0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--space);
+  color: var(--ink);
+  font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#wrap {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 16px 16px 40px;
+}
+h1 {
+  font-size: 20px; font-weight: 800; letter-spacing: 0.01em;
+  margin: 4px 0 2px;
+}
+
+/* ---- the stage ---- */
+#stageBox {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #070a1c 0%, #0d1430 55%, #121a3c 100%);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.09), 0 18px 50px rgba(0,0,0,0.55);
+}
+#stage { display: block; width: 100%; height: auto; }
+
+/* ---- controls ---- */
+#controls {
+  display: flex; align-items: center; gap: 14px;
+  margin-top: 14px; padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+.spacer { flex: 1; }
+.divider { width: 1px; align-self: stretch; background: var(--edge); }
+
+button.big {
+  font: inherit; font-weight: 800; font-size: 15px;
+  color: #2a1d00;
+  background: var(--sun);
+  border: none; border-radius: 999px;
+  padding: 10px 0; width: 232px;   /* widest state: "SWITCH TO NIGHTTIME" */
+  text-align: center; white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 18px rgba(255,211,77,0.55);
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+button.big.off {
+  color: #c9d0ee;
+  background: #2a3156;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 0 rgba(0,0,0,0);
+}
+button.big:active { transform: translateY(1px); }
+/* The cycle owns the sun; the button stops being a control and just reports. */
+button.big.readonly { cursor: default; opacity: 0.75; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+
+/* ---- tabs: one per kind of planet ---- */
+#tabs { display: flex; gap: 6px; margin: 0 0 10px; }
+button.tab {
+  font: inherit; font-weight: 800; font-size: 13px;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--edge); border-radius: 999px;
+  padding: 8px 0; width: 170px;
+  text-align: center; white-space: nowrap; cursor: pointer;
+}
+button.tab:hover { color: var(--ink); background: rgba(255,255,255,0.06); }
+button.tab.on {
+  color: var(--ink);
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.35);
+}
+
+/* The level picker only exists on the Atmosphere tab. On No atmosphere it is
+   hidden but keeps its space, so nothing else in the row moves. */
+.levelBlock { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.levelBlock > span {
+  font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--dim);
+}
+.levels { display: flex; gap: 6px; }
+button.lvl {
+  font: inherit; font-weight: 800; font-size: 13px;
+  color: var(--ink);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid var(--edge); border-radius: 999px;
+  padding: 8px 0; width: 92px;
+  text-align: center; white-space: nowrap; cursor: pointer;
+}
+button.lvl:hover { background: rgba(255,255,255,0.14); }
+button.lvl.on {
+  color: #0b1026;
+  background: var(--air);
+  border-color: var(--air);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(111,211,255,0.5);
+}
+.hidden { visibility: hidden; }
+
+/* Fixed width so ticking it never shifts the divider to its left. */
+.chk {
+  display: flex; align-items: center; gap: 9px;
+  width: 120px; flex: 0 0 120px;
+  font-size: 11px; line-height: 1.35; color: var(--dim);
+  letter-spacing: 0.04em; text-transform: uppercase;
+  cursor: pointer; user-select: none;
+}
+.chk input {
+  appearance: none; -webkit-appearance: none;
+  width: 20px; height: 20px; flex: 0 0 20px; margin: 0;
+  border-radius: 6px;
+  border: 2px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.05);
+  cursor: pointer; position: relative;
+}
+.chk input:checked {
+  background: var(--air);
+  border-color: var(--air);
+  box-shadow: 0 0 10px rgba(111,211,255,0.5);
+}
+.chk input:checked::after {
+  content: ''; position: absolute;
+  left: 5px; top: 1px; width: 5px; height: 10px;
+  border: solid #0b1026; border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.chk input:checked + span { color: var(--ink); }
